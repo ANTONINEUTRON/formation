@@ -133,6 +133,20 @@ The xStocks catalogue loads from Jupiter at boot when the table is empty, so
 seeding isn't required. `npm run seed` adds demo managers for a populated
 leaderboard.
 
+The managers already on the ladder are data, not code: `npm run holders:find`
+reads the chain for real wallets holding a little of both xStocks and Backpack's
+tokenized stocks, and the picks are pasted into a migration —
+`migrations/029_retail_seed_holders.sql` is the current set and records how they
+were chosen.
+
+Each of the thirteen new wallets gets a roster filled from what it actually
+holds, so the team on its profile is a real, fielded team rather than a lineup
+derived on read. Those seeds score like anyone else: their points are alpha
+against SPYx, banked on the same tick, and reset with the season. The seven demo
+players that were already there are left unfielded — no roster, so their totals
+stay the demo values they were seeded with and never move. Badges and weekly
+stats still skip demo players either way.
+
 Tests need `TEST_DATABASE_URL` set:
 
 ```bash

@@ -100,10 +100,27 @@ export class SeasonService {
         const table = await trx
           .selectFrom('classic_scores')
           .innerJoin('users', 'users.id', 'classic_scores.user_id')
-          .select(['classic_scores.user_id as user_id', 'classic_scores.total_points as points'])
+          .select([
+            'classic_scores.user_id as user_id',
+            'classic_scores.total_points as points',
+            'users.is_seed as is_seed',
+          ])
           .where('classic_scores.sport_mode', '=', mode)
-          .where('users.is_seed', '=', false)
           .where('users.suspended_at', 'is', null)
+          // A demo player is a competitor only once it has a roster. The rest
+          // keep the demo totals they were seeded with, so they never enter a
+          // season table or displace a real Manager's rank.
+          .where((eb) =>
+            eb.or([
+              eb('users.is_seed', '=', false),
+              eb.exists(
+                eb
+                  .selectFrom('rosters')
+                  .select('rosters.id')
+                  .whereRef('rosters.user_id', '=', 'users.id'),
+              ),
+            ]),
+          )
           .orderBy('classic_scores.total_points', 'desc')
           .execute();
         if (table.length === 0) continue;
@@ -111,6 +128,9 @@ export class SeasonService {
         const players = table.length;
         const topCut = Math.max(1, Math.ceil(players * TOP_SHARE));
         for (const [i, row] of table.entries()) {
+          // Their result is recorded; the "season over" notification is not
+          // for them — a demo player has nobody to tell.
+          if (row.is_seed) continue;
           results.push({ userId: row.user_id, mode, rank: i + 1, players, points: row.points });
         }
         await trx
@@ -128,19 +148,24 @@ export class SeasonService {
           .onConflict((oc) => oc.columns(['season', 'user_id', 'sport_mode']).doNothing())
           .execute();
 
-        const badges = table.slice(0, topCut).flatMap((row, i) => [
-          ...(i === 0
-            ? [{ code: 'season_champion', label: `Season ${number} champion` }]
-            : []),
-          { code: 'season_top10', label: `Season ${number} top 10%` },
-        ].map((badge) => ({
-          ...badge,
-          user_id: row.user_id,
-          sport_mode: mode,
-          season: number,
-          week: null,
-          awarded_at: new Date(now),
-        })));
+        // Demo players hold a rank — their points are real alpha — but the
+        // badges stay for the people who signed up.
+        const badges = table
+          .filter((row) => !row.is_seed)
+          .slice(0, topCut)
+          .flatMap((row, i) => [
+            ...(i === 0
+              ? [{ code: 'season_champion', label: `Season ${number} champion` }]
+              : []),
+            { code: 'season_top10', label: `Season ${number} top 10%` },
+          ].map((badge) => ({
+            ...badge,
+            user_id: row.user_id,
+            sport_mode: mode,
+            season: number,
+            week: null,
+            awarded_at: new Date(now),
+          })));
         if (badges.length > 0) {
           await trx
             .insertInto('badges')
@@ -152,6 +177,8 @@ export class SeasonService {
 
       // A fresh table: each total restarts from what was banked since the
       // season ended (normally nothing, as this runs before the tick banks).
+      // Demo players reset too, but only the ones with a roster: an unfielded
+      // seed has no ledger to restart from and keeps its demo total.
       await sql`
         update classic_scores c
         set total_points = coalesce((
@@ -159,7 +186,11 @@ export class SeasonService {
           where l.user_id = c.user_id and l.sport_mode = c.sport_mode and l.season > ${number}
         ), 0),
         updated_at = ${new Date(now)}
-        where not exists (select 1 from users u where u.id = c.user_id and u.is_seed)
+        where exists (
+          select 1 from users u
+          where u.id = c.user_id
+            and (not u.is_seed or exists (select 1 from rosters r where r.user_id = u.id))
+        )
       `.execute(trx);
     });
 

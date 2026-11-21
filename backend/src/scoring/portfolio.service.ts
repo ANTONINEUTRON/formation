@@ -47,7 +47,8 @@ export class PortfolioService {
       .selectFrom('general_entries')
       .innerJoin('users', 'users.id', 'general_entries.user_id')
       .select(['general_entries.user_id as user_id', 'general_entries.sport_mode as mode', 'general_entries.snapshot as snapshot'])
-      .where('users.is_seed', '=', false)
+      // Demo players count too: they score off real wallets, and the bonus is
+      // part of scoring. Their weekly stats and badges stay off the record.
       .execute();
     const stocks = await this.xstocks.byMint();
 

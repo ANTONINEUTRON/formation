@@ -32,6 +32,8 @@ const EVENTS_ONLY = { base: false, events: true };
 interface Candidate {
   userId: string;
   wallet: string;
+  /** A demo player: scores, but has nobody to notify. */
+  isSeed: boolean;
 }
 
 /**
@@ -159,7 +161,12 @@ export class GeneralScoringService {
         .execute();
 
       // One "goal" notice per pick per day: only the first time it fires.
-      if (!seen.has(`${slot.mint}:${event.code}`) && GOAL_CODES.has(event.code) && event.points > 0) {
+      if (
+        !candidate.isSeed &&
+        !seen.has(`${slot.mint}:${event.code}`) &&
+        GOAL_CODES.has(event.code) &&
+        event.points > 0
+      ) {
         await this.notifications.push({
           userId: candidate.userId,
           kind: 'goal',
@@ -336,7 +343,7 @@ export class GeneralScoringService {
         teamEvents: breakdown.teamEvents,
       });
       // Once a day, not once a tick: this is the only scoring notification.
-      if (breakdown.total !== 0) {
+      if (breakdown.total !== 0 && !candidate.isSeed) {
         await this.notifications.push({
           userId: candidate.userId,
           kind: 'points',
@@ -558,13 +565,25 @@ export class GeneralScoringService {
     const rows = await this.db
       .selectFrom('rosters')
       .innerJoin('users', 'users.id', 'rosters.user_id')
-      .select(['rosters.user_id as user_id', 'users.wallet_address as wallet_address'])
+      .select([
+        'rosters.user_id as user_id',
+        'users.wallet_address as wallet_address',
+        'users.is_seed as is_seed',
+      ])
       .where('rosters.sport_mode', '=', mode)
-      .where('users.is_seed', '=', false)
+      // Demo players are on this list too, once a roster has been seeded for
+      // them: their picks are real wallets, so their points are real alpha and
+      // the ladder moves while it is watched. They stay out of seasons, badges,
+      // weekly stats and skill ratings (`is_seed` filters in those services),
+      // which keeps demo totals off the record.
       // Suspended Managers stop scoring; deleted ones have no rosters left.
       .where('users.suspended_at', 'is', null)
       .execute();
-    return rows.map((row) => ({ userId: row.user_id, wallet: row.wallet_address }));
+    return rows.map((row) => ({
+      userId: row.user_id,
+      wallet: row.wallet_address,
+      isSeed: row.is_seed,
+    }));
   }
 }
 

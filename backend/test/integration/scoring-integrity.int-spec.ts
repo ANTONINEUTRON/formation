@@ -71,6 +71,32 @@ describe('scoring integrity', () => {
     expect(goals).toEqual([]);
   });
 
+  it('banks points for a demo player who has a roster', async () => {
+    const seed = await h.createPlayer('seedling');
+    await h.db.updateTable('users').set({ is_seed: true }).where('id', '=', seed.id).execute();
+    await h.draft(seed, 'football');
+
+    await tickAfter(3); // baseline for both teams
+    h.prices.move(TSLA, 1.05);
+    await tickAfter(30); // held, so it banks
+
+    const ledger = await h.db
+      .selectFrom('points_ledger')
+      .select((eb) => eb.fn.sum<string>('points').as('total'))
+      .where('user_id', '=', seed.id)
+      .where('kind', '=', 'alpha')
+      .executeTakeFirst();
+    expect(Number(ledger?.total ?? 0)).toBeGreaterThan(0);
+
+    const total = await h.db
+      .selectFrom('classic_scores')
+      .select('total_points')
+      .where('user_id', '=', seed.id)
+      .where('sport_mode', '=', 'football')
+      .executeTakeFirst();
+    expect(total?.total_points).toBeGreaterThan(0);
+  });
+
   it('a spike that reverts on the next tick banks nothing', async () => {
     await tickAfter(3);
     h.prices.move(TSLA, 1.4);

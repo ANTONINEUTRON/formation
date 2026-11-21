@@ -2,8 +2,9 @@
  * Applies `migrations/*.sql` in filename order, each in its own transaction,
  * recording what ran in `schema_migrations`. Safe to run repeatedly.
  *
- *   npm run db:migrate           # DATABASE_URL
- *   npm run db:migrate:test      # TEST_DATABASE_URL
+ *   npm run db:migrate                         # DATABASE_URL
+ *   npm run db:migrate:test                    # TEST_DATABASE_URL
+ *   npm run db:migrate -- --db SUPABASE_DATABASE_URL   # another variable
  *   node dist/scripts/migrate.js --test --reset   # drop schema first
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -73,9 +74,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // No .env file; use the real environment.
   }
   const useTest = process.argv.includes('--test');
-  const url = useTest ? process.env.TEST_DATABASE_URL : process.env.DATABASE_URL;
+  const dbArg = process.argv.indexOf('--db');
+  const dbVar =
+    dbArg === -1 ? (useTest ? 'TEST_DATABASE_URL' : 'DATABASE_URL') : process.argv[dbArg + 1];
+  const url = dbVar ? process.env[dbVar] : undefined;
   if (!url) {
-    console.error(`${useTest ? 'TEST_DATABASE_URL' : 'DATABASE_URL'} is required`);
+    console.error(`${dbVar ?? 'DATABASE_URL'} is required`);
     process.exit(1);
   }
   const applied = await migrate(url, {

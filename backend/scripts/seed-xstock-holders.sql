@@ -1,5 +1,9 @@
 -- Point the leaderboard's seed players at seven real wallets that hold xStocks.
 --
+-- Superseded by migrations/029_retail_seed_holders.sql, which keeps these wallets
+-- and handles, gives every seed a fielded roster and lets demo players score.
+-- Kept for the record, and it still runs safely.
+--
 -- Found on 2026-10-12 from the largest holders of popular xStocks, keeping only
 -- ordinary wallets (on-curve system accounts, not pools or programs) and
 -- leaving out the institutional ones holding 40+ different xStocks. Their

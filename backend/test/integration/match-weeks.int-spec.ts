@@ -181,6 +181,45 @@ describe('seasons and match weeks', () => {
     ]);
   });
 
+  it('fields a seeded demo player into the season, and leaves an unfielded one as furniture', async () => {
+    const fielded = await h.createPlayer('fielded');
+    const furniture = await h.createPlayer('furniture');
+    await h.db
+      .updateTable('users')
+      .set({ is_seed: true })
+      .where('id', 'in', [fielded.id, furniture.id])
+      .execute();
+    await h.draft(fielded, 'football');
+
+    await bank(me.id, 300, new Date(h.clock.now() - 60_000));
+    await bank(fielded.id, 200, new Date(h.clock.now() - 60_000));
+    // Furniture: a demo total with no ledger and no roster behind it.
+    await h.db
+      .insertInto('classic_scores')
+      .values({ user_id: furniture.id, sport_mode: 'football', total_points: 150 })
+      .execute();
+
+    await h.app.get(SeasonService).rollover(calendar.season(2).startsAt.getTime() + 60_000);
+
+    const results = await h.db
+      .selectFrom('season_results')
+      .select(['user_id', 'rank', 'points'])
+      .orderBy('rank')
+      .execute();
+    expect(results.map((r) => [r.user_id, r.rank, r.points])).toEqual([
+      [me.id, 1, 300],
+      [fielded.id, 2, 200],
+    ]);
+
+    // The fielded one restarts from zero; the furniture keeps its demo total.
+    expect((await h.league.standing(fielded.id, 'football'))!.points).toBe(0);
+    expect((await h.league.standing(furniture.id, 'football'))!.points).toBe(150);
+
+    // Badges stay for the people who signed up, fielded or not.
+    const badges = await h.db.selectFrom('badges').select('user_id').execute();
+    expect(badges.some((b) => b.user_id === fielded.id)).toBe(false);
+  });
+
   it("shows a demo player's team, picked from their wallet", async () => {
     const seed = await h.createPlayer('seedling'); // holds 10 of every test stock
     await h.db.updateTable('users').set({ is_seed: true }).where('id', '=', seed.id).execute();
