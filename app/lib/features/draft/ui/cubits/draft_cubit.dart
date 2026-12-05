@@ -30,8 +30,8 @@ class DraftCubit extends Cubit<DraftState> {
     }
   }
 
-  /// Stocks that fit [slotIndex]'s tier and aren't already on the team,
-  /// held ones first.
+  /// Stocks that fit [slotIndex]'s tier and aren't already on the team: held
+  /// ones first.
   List<XStock> eligible(int slotIndex) {
     final roster = state.roster;
     if (roster == null) return const [];
@@ -52,6 +52,12 @@ class DraftCubit extends Cubit<DraftState> {
   /// Fills a slot with a stock the wallet already holds.
   Future<void> pick(int slotIndex, XStock stock) async {
     final roster = await _repository.fillSlot(mode, slotIndex, stock);
+    if (!isClosed) emit(state.copyWith(roster: roster));
+  }
+
+  /// Takes a pick off, leaving the position empty.
+  Future<void> takeOff(int slotIndex) async {
+    final roster = await _repository.clearSlot(mode, slotIndex);
     if (!isClosed) emit(state.copyWith(roster: roster));
   }
 

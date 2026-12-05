@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 
 import 'package:formation/core/theme/theme.dart';
 import 'package:formation/core/utils/format.dart';
+import 'package:formation/features/shared/domain/season_models.dart';
+
+export 'package:formation/features/shared/domain/season_models.dart';
 
 /// The three sports. One nav bar tab per mode.
 enum SportMode {
@@ -19,27 +22,55 @@ enum SportMode {
 
   static SportMode fromApi(String value) =>
       values.firstWhere((m) => m.apiValue == value);
+
+  /// For values from outside the app, like a link's `?mode=`: null when unknown.
+  static SportMode? tryFromApi(String? value) =>
+      values.where((m) => m.apiValue == value).firstOrNull;
 }
 
-/// Risk category a position slot accepts.
+/// How much a stock swings, which decides the positions it can play. Set each
+/// season by the backend's tier formula from beta and volatility.
 enum RiskTier {
-  blueChip('blue_chip', 'Blue chip', AppColors.tierBlueChip),
-  stable('stable', 'Stable', AppColors.tierStable),
-  balanced('balanced', 'Balanced', AppColors.tierBalanced),
-  growth('growth', 'Growth', AppColors.tierGrowth),
-  momentum('momentum', 'Momentum', AppColors.tierMomentum);
+  blueChip('blue_chip', 'Blue chip', 'Calm, barely follows the market', AppColors.tierBlueChip),
+  balanced('balanced', 'Balanced', 'Moves with the market', AppColors.tierBalanced),
+  momentum('momentum', 'Momentum', 'Big swings', AppColors.tierMomentum);
 
-  const RiskTier(this.apiValue, this.label, this.color);
+  const RiskTier(this.apiValue, this.label, this.meaning, this.color);
 
   final String apiValue;
   final String label;
+
+  /// One line on what the tier means, for legends and How to play.
+  final String meaning;
   final Color color;
 
+  /// Tier names an older server may still send, mapped to where those stocks
+  /// landed: "stable" was this tier's name for a few days in October 2026.
+  static const _legacy = {
+    'stable': blueChip,
+    'growth': momentum,
+  };
+
   static RiskTier fromApi(String value) =>
-      values.firstWhere((t) => t.apiValue == value);
+      values.where((t) => t.apiValue == value).firstOrNull ?? _legacy[value] ?? balanced;
 }
 
-/// One tokenized equity (xStock) tradeable on Solana.
+/// Who issues a tokenized stock. The same company can come from both:
+/// xStocks end in "x" (AAPLx), Backpack's are the plain ticker (AAPL).
+enum StockIssuer {
+  xstocks('xstocks', 'xStocks'),
+  backpack('backpack', 'Backpack');
+
+  const StockIssuer(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  static StockIssuer fromApi(Object? value) =>
+      values.where((i) => i.apiValue == value).firstOrNull ?? xstocks;
+}
+
+/// One tokenized stock tradeable on Solana, from xStocks or Backpack.
 class XStock extends Equatable {
   const XStock({
     required this.symbol,
@@ -49,6 +80,7 @@ class XStock extends Equatable {
     required this.priceUsd,
     this.change24hPct = 0,
     this.logoUrl,
+    this.issuer = StockIssuer.xstocks,
   });
 
   factory XStock.fromJson(Map<String, dynamic> json) => XStock(
@@ -59,6 +91,7 @@ class XStock extends Equatable {
         priceUsd: _double(json['priceUsd']),
         change24hPct: _double(json['change24hPct']),
         logoUrl: json['logoUrl'] as String?,
+        issuer: StockIssuer.fromApi(json['issuer']),
       );
 
   final String symbol;
@@ -68,6 +101,7 @@ class XStock extends Equatable {
   final double priceUsd;
   final double change24hPct;
   final String? logoUrl;
+  final StockIssuer issuer;
 
   @override
   List<Object?> get props => [mint, priceUsd, change24hPct];
@@ -79,21 +113,31 @@ class PositionSlot extends Equatable {
     required this.label,
     required this.requiredTier,
     required this.boardPosition,
+    this.alsoAccepts = const [],
   });
 
   final String label;
 
-  /// Null means FLEX: any tier is eligible.
+  /// The role's main tier, which also colours it. Null means FLEX: any tier.
   final RiskTier? requiredTier;
+
+  /// Further tiers the role takes. None do today.
+  final List<RiskTier> alsoAccepts;
 
   /// Normalized 0..1 coordinates on the board. Client-only.
   final Offset boardPosition;
 
+  /// Every tier the role takes; empty for FLEX.
+  List<RiskTier> get tiers => requiredTier == null ? const [] : [requiredTier!, ...alsoAccepts];
+
+  /// "Balanced", "Balanced or Growth", or "Any" for FLEX.
+  String get tierLabel => requiredTier == null ? 'Any' : tiers.map((t) => t.label).join(' or ');
+
   bool accepts(XStock stock) =>
-      requiredTier == null || requiredTier == stock.tier;
+      requiredTier == null || requiredTier == stock.tier || alsoAccepts.contains(stock.tier);
 
   @override
-  List<Object?> get props => [label, requiredTier, boardPosition];
+  List<Object?> get props => [label, requiredTier, alsoAccepts, boardPosition];
 }
 
 /// A roster position, filled with a stock or empty.
@@ -148,9 +192,11 @@ class SlotScore extends Equatable {
     required this.events,
     required this.multiplier,
     required this.total,
+    this.held = false,
   });
 
   factory SlotScore.fromJson(Map<String, dynamic> json) => SlotScore(
+        held: (json['guard'] as Map<String, dynamic>?)?['held'] == true,
         slotIndex: json['slotIndex'] as int,
         role: json['role'] as String,
         mint: json['mint'] as String,
@@ -181,8 +227,12 @@ class SlotScore extends Equatable {
   final double multiplier;
   final double total;
 
+  /// Its price jumped implausibly on the last tick: held until the next one
+  /// confirms it.
+  final bool held;
+
   @override
-  List<Object?> get props => [slotIndex, mint, total, counted];
+  List<Object?> get props => [slotIndex, mint, total, counted, held];
 }
 
 /// The current session of the always-running general league. Points bank on
@@ -197,9 +247,25 @@ class Session extends Equatable {
     required this.teamEvents,
     required this.substitutionsUsed,
     required this.freeSubstitutionsLeft,
+    this.matchWeek,
+    this.transferWindowOpen = false,
+    this.liveEvents = const [],
+    this.liveFixtures = const [],
   });
 
   factory Session.fromJson(Map<String, dynamic> json) => Session(
+        liveEvents: [
+          for (final e in (json['liveEvents'] as List? ?? const []))
+            LiveEvent.fromJson(e as Map<String, dynamic>),
+        ],
+        liveFixtures: [
+          for (final f in (json['liveFixtures'] as List? ?? const []))
+            LiveFixture.fromJson(f as Map<String, dynamic>),
+        ],
+        matchWeek: json['matchWeek'] == null
+            ? null
+            : MatchWeek.fromJson(json['matchWeek'] as Map<String, dynamic>),
+        transferWindowOpen: json['transferWindowOpen'] as bool? ?? false,
         startsAt: DateTime.parse(json['startsAt'] as String),
         endsAt: DateTime.parse(json['endsAt'] as String),
         entered: json['entered'] as bool,
@@ -229,14 +295,39 @@ class Session extends Equatable {
   final int substitutionsUsed;
   final int freeSubstitutionsLeft;
 
+  /// The match week under way, or whose transfer window is open.
+  final MatchWeek? matchWeek;
+
+  /// Friday full time to Monday kick-off: substitutions are free and unlimited.
+  final bool transferWindowOpen;
+
+  /// Today's role events so far: provisional until the daily rollup.
+  final List<LiveEvent> liveEvents;
+
+  /// This week's private-league fixtures, with live scores.
+  final List<LiveFixture> liveFixtures;
+
   Duration get remaining => endsAt.difference(DateTime.now());
 
   SlotScore? scoreFor(int slotIndex) =>
       slots.where((s) => s.slotIndex == slotIndex).firstOrNull;
 
+  /// Today's live events for one slot.
+  List<LiveEvent> liveFor(int slotIndex) =>
+      liveEvents.where((e) => e.slotIndex == slotIndex).toList();
+
   @override
-  List<Object?> get props =>
-      [startsAt, points, slots, entered, substitutionsUsed];
+  List<Object?> get props => [
+        startsAt,
+        points,
+        slots,
+        entered,
+        substitutionsUsed,
+        matchWeek,
+        transferWindowOpen,
+        liveEvents,
+        liveFixtures,
+      ];
 }
 
 /// A held xStock that isn't in the starting lineup, and can be subbed in.
@@ -329,6 +420,10 @@ class Roster extends Equatable {
 
   bool get isComplete => slots.every((s) => s.isFilled);
   bool get isEmpty => slots.every((s) => !s.isFilled);
+
+  /// One held stock in the lineup is enough to be entered and start scoring.
+  bool get holdsAny => slots.any((s) => s.isFilled && s.balance > 0);
+  int get filledCount => slots.where((s) => s.isFilled).length;
   double get totalValueUsd => slots.fold(0, (sum, s) => sum + s.valueUsd);
 
   /// 'C', 'V' or null, for badges.
@@ -390,10 +485,12 @@ class LeaderboardEntry extends Equatable {
     this.todayPoints = 0,
     this.streak = 0,
     this.isCurrentUser = false,
+    this.skill,
   });
 
   factory LeaderboardEntry.fromJson(Map<String, dynamic> json) =>
       LeaderboardEntry(
+        skill: json['skill'] == null ? null : _double(json['skill']),
         rank: json['rank'] as int? ?? 0,
         userId: json['userId'] as String,
         username: json['username'] as String,
@@ -413,16 +510,20 @@ class LeaderboardEntry extends Equatable {
   final int streak;
   final bool isCurrentUser;
 
+  /// Skill rating (0–100); null before their first full match week.
+  final double? skill;
+
   @override
   List<Object?> get props =>
-      [rank, userId, username, walletAddress, points, todayPoints, streak, isCurrentUser];
+      [rank, userId, username, walletAddress, points, todayPoints, streak, isCurrentUser, skill];
 }
 
 /// Which slice of league history a leaderboard covers.
 enum LeaguePeriodKind {
+  matchWeek('match_week', 'This week'),
+  season('season', 'Season'),
   allTime('all_time', 'All time'),
   monthly('monthly', 'Month'),
-  weekly('weekly', 'Week'),
   custom('custom', 'Custom');
 
   const LeaguePeriodKind(this.apiValue, this.label);
@@ -437,6 +538,9 @@ class LeaguePeriod extends Equatable {
   const LeaguePeriod(this.kind, {this.from, this.to});
 
   const LeaguePeriod.allTime() : this(LeaguePeriodKind.allTime);
+
+  /// The current season: the default board.
+  const LeaguePeriod.season() : this(LeaguePeriodKind.season);
 
   /// A closed range. [to] may be null to run through to now.
   const LeaguePeriod.custom({required DateTime from, DateTime? to})
@@ -521,9 +625,23 @@ class Manager extends Equatable {
     required this.following,
     required this.isCurrentUser,
     this.rank,
+    this.formation,
+    this.captainSlot,
+    this.viceCaptainSlot,
+    this.seasons = const [],
+    this.badges = const [],
+    this.skill,
   });
 
-  factory Manager.fromJson(Map<String, dynamic> json, List<PositionSlot> shape) => Manager(
+  /// The API sends only filled slots; [lineup] has every slot in [shape], in
+  /// order, so the board can draw the empty ones too.
+  factory Manager.fromJson(Map<String, dynamic> json, List<PositionSlot> shape) {
+    final picked = {
+      for (final s in (json['lineup'] as List? ?? const []).cast<Map<String, dynamic>>())
+        if (s['stock'] != null && (s['slotIndex'] as int) < shape.length)
+          s['slotIndex'] as int: XStock.fromJson(s['stock'] as Map<String, dynamic>),
+    };
+    return Manager(
         userId: json['userId'] as String,
         username: json['username'] as String,
         bio: json['bio'] as String?,
@@ -535,15 +653,15 @@ class Manager extends Equatable {
         streak: json['streak'] as int? ?? 0,
         leaguesWon: json['leaguesWon'] as int? ?? 0,
         leaguesPlayed: json['leaguesPlayed'] as int? ?? 0,
-        lineup: [
-          for (final s in (json['lineup'] as List? ?? const []).cast<Map<String, dynamic>>())
-            RosterSlot(
-              position: shape[s['slotIndex'] as int],
-              stock: s['stock'] == null
-                  ? null
-                  : XStock.fromJson(s['stock'] as Map<String, dynamic>),
-            ),
-        ],
+        lineup: picked.isEmpty
+            ? const []
+            : [
+                for (var i = 0; i < shape.length; i++)
+                  RosterSlot(position: shape[i], stock: picked[i]),
+              ],
+        formation: json['formation'] as String?,
+        captainSlot: json['captainSlot'] as int?,
+        viceCaptainSlot: json['viceCaptainSlot'] as int?,
         holdings: [
           for (final h in (json['holdings'] as List? ?? const []))
             ManagerHolding.fromJson(h as Map<String, dynamic>),
@@ -551,7 +669,17 @@ class Manager extends Equatable {
         followers: json['followers'] as int? ?? 0,
         following: json['following'] as bool? ?? false,
         isCurrentUser: json['isCurrentUser'] as bool? ?? false,
+        seasons: [
+          for (final s in (json['seasons'] as List? ?? const []))
+            SeasonResult.fromJson(s as Map<String, dynamic>),
+        ],
+        badges: [
+          for (final b in (json['badges'] as List? ?? const []))
+            ManagerBadge.fromJson(b as Map<String, dynamic>),
+        ],
+        skill: json['skill'] == null ? null : Skill.fromJson(json['skill'] as Map<String, dynamic>),
       );
+  }
 
   final String userId;
   final String username;
@@ -565,6 +693,29 @@ class Manager extends Equatable {
   final int leaguesWon;
   final int leaguesPlayed;
   final List<RosterSlot> lineup;
+
+  /// Football only, e.g. '4-4-2'.
+  final String? formation;
+  final int? captainSlot;
+  final int? viceCaptainSlot;
+
+  /// Finished seasons in this sport, newest first.
+  final List<SeasonResult> seasons;
+
+  /// Honours kept across seasons.
+  final List<ManagerBadge> badges;
+
+  /// Null before their first full match week.
+  final Skill? skill;
+
+  /// Their lineup as a read-only roster, for the formation board.
+  Roster get roster => Roster(
+        mode: mode,
+        slots: lineup,
+        formation: formation,
+        captainSlot: captainSlot,
+        viceCaptainSlot: viceCaptainSlot,
+      );
 
   /// Everything eligible in their wallet — the adopt sheet's contents.
   final List<ManagerHolding> holdings;
@@ -585,6 +736,12 @@ class Manager extends Equatable {
         leaguesWon: leaguesWon,
         leaguesPlayed: leaguesPlayed,
         lineup: lineup,
+        formation: formation,
+        captainSlot: captainSlot,
+        viceCaptainSlot: viceCaptainSlot,
+        seasons: seasons,
+        badges: badges,
+        skill: skill,
         holdings: holdings,
         followers: followers ?? this.followers,
         following: following ?? this.following,
@@ -639,9 +796,19 @@ class League extends Equatable {
     required this.joinable,
     this.maxMembers,
     this.standings = const [],
+    this.fixtures = const [],
+    this.table = const [],
   });
 
   factory League.fromJson(Map<String, dynamic> json) => League(
+        fixtures: [
+          for (final f in (json['fixtures'] as List? ?? const []))
+            Fixture.fromJson(f as Map<String, dynamic>),
+        ],
+        table: [
+          for (final r in (json['table'] as List? ?? const []))
+            LeagueTableRow.fromJson(r as Map<String, dynamic>),
+        ],
         id: json['id'] as String,
         name: json['name'] as String,
         mode: SportMode.fromApi(json['mode'] as String),
@@ -676,6 +843,15 @@ class League extends Equatable {
   final bool joinable;
   final List<LeagueStanding> standings;
 
+  /// Head-to-head fixtures, one round robin round per match week. Empty for
+  /// duels and leagues shorter than a match week.
+  final List<Fixture> fixtures;
+
+  /// W/D/L table from finished fixtures.
+  final List<LeagueTableRow> table;
+
+  bool get hasFixtures => fixtures.isNotEmpty;
+
   bool get isPrivate => visibility == 'private';
 
   /// Two-member private leagues are how a PvP challenge is modelled.
@@ -685,7 +861,7 @@ class League extends Equatable {
   Duration get endsIn => endsAt.difference(DateTime.now());
 
   @override
-  List<Object?> get props => [id, status, memberCount, joined, standings];
+  List<Object?> get props => [id, status, memberCount, joined, standings, fixtures, table];
 }
 
 /// The wire value is 'final', which Dart reserves, so the case is named [fin].
@@ -745,12 +921,16 @@ class PayToken extends Equatable {
     required this.symbol,
     required this.mint,
     required this.decimals,
+    this.minAmount = 1,
   });
 
   factory PayToken.fromJson(Map<String, dynamic> json) => PayToken(
         symbol: json['symbol'] as String,
         mint: json['mint'] as String,
         decimals: json['decimals'] as int,
+        // An older server does not send this. Falling back to 1 matches what
+        // USDC uses, and the server is the real gate either way.
+        minAmount: (json['minAmount'] as num?)?.toDouble() ?? 1,
       );
 
   static const usdc = PayToken(
@@ -763,15 +943,21 @@ class PayToken extends Equatable {
   final String mint;
   final int decimals;
 
+  /// Smallest buy the server will quote, in whole units of this token.
+  ///
+  /// Roughly a dollar, which is why it travels with the token rather than
+  /// being one constant: token prices differ, so one number cannot be a
+  /// dollar in all of them.
+  final double minAmount;
+
   /// Asset path for this token's icon in `assets/icons/`.
   String get iconAsset => switch (symbol) {
-        'SOL' => 'assets/icons/solana.png',
         'SKR' => 'assets/icons/seeker.png',
         _ => 'assets/icons/usdc.png',
       };
 
   @override
-  List<Object?> get props => [symbol, mint, decimals];
+  List<Object?> get props => [symbol, mint, decimals, minAmount];
 }
 
 class SwapQuote extends Equatable {
@@ -816,6 +1002,45 @@ class SwapQuote extends Equatable {
 
   @override
   List<Object?> get props => [stock, payWith, inputAmount, estimatedShares];
+}
+
+/// A quote for selling held shares for USDC.
+class SellQuote extends Equatable {
+  const SellQuote({
+    required this.stock,
+    required this.shares,
+    required this.estimatedUsdc,
+    required this.priceImpactPct,
+    required this.platformFeeBps,
+    required this.platformFee,
+    this.quoteId,
+  });
+
+  factory SellQuote.fromJson(XStock stock, Map<String, dynamic> json) => SellQuote(
+        quoteId: json['quoteId'] as String?,
+        stock: stock,
+        shares: _double(json['shares']),
+        estimatedUsdc: _double(json['estimatedUsdc']),
+        priceImpactPct: _double(json['priceImpactPct']),
+        platformFeeBps: json['platformFeeBps'] as int,
+        platformFee: _double(json['platformFee']),
+      );
+
+  /// Backend handle for building the swap transaction. Null in fixture mode.
+  final String? quoteId;
+  final XStock stock;
+  final double shares;
+
+  /// USDC received, after the fee.
+  final double estimatedUsdc;
+  final double priceImpactPct;
+  final int platformFeeBps;
+
+  /// The platform fee, in USDC.
+  final double platformFee;
+
+  @override
+  List<Object?> get props => [stock, shares, estimatedUsdc];
 }
 
 /// What a formation change did: the new team, and who dropped out.

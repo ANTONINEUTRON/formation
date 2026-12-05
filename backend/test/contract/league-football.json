@@ -1,12 +1,13 @@
 [
   {
-    "userId": "6ee80ad1-8c71-47ad-9e35-1d420979c6f6",
-    "username": "8Fpu…Npwe",
-    "walletAddress": "8FpuAo12GSsozATD2Y8fSccF9zhUt6p2yJGNsEZkNpwe",
-    "points": 163,
-    "todayPoints": 163,
+    "userId": "6a3de6be-cd49-4776-a013-04e0913a3254",
+    "username": "FQGE_PvtQ",
+    "walletAddress": "FQGEVM2nVxeG2knrAjDnGqv1yM9mRec49LEaWPe5PvtQ",
+    "points": 92,
+    "todayPoints": 92,
     "streak": 0,
     "rank": 1,
-    "isCurrentUser": true
+    "isCurrentUser": true,
+    "skill": null
   }
 ]

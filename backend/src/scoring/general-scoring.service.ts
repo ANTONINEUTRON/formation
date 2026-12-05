@@ -6,13 +6,25 @@ import type { AppConfig } from '../core/config.js';
 import { DB } from '../core/db.js';
 import type { Db } from '../core/db.js';
 import type { GeneralEntry } from '../core/db-types.js';
+import { CALENDAR } from '../domain/calendar.js';
+import type { GameCalendar } from '../domain/calendar.js';
 import { SPORT_MODES } from '../domain/sport.js';
 import type { SportMode } from '../domain/sport.js';
-import type { SessionDto } from '../domain/dto.js';
+import type { LiveEventDto, SessionDto } from '../domain/dto.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { EntryScoringService } from './entry-scoring.service.js';
-import { FREE_SUBSTITUTIONS_PER_DAY, substitutionCost } from './engine/score-entry.js';
+import { LedgerService } from './ledger.service.js';
+import type { LedgerKind } from './ledger.service.js';
+import { MatchWeekService } from './match-week.service.js';
+import { round1 } from './engine/metrics.js';
+import { GOAL_CODES } from './engine/skill.js';
+import {
+  FREE_SUBSTITUTIONS_PER_DAY,
+  GENERAL_CAPS,
+  substitutionCost,
+} from './engine/score-entry.js';
 import type { EntryBreakdown, LineupSnapshot, SlotExits } from './engine/types.js';
+import { dailyPointsBody } from './events-summary.js';
 
 const BASE_ONLY = { base: true, events: false };
 const EVENTS_ONLY = { base: false, events: true };
@@ -20,6 +32,8 @@ const EVENTS_ONLY = { base: false, events: true };
 interface Candidate {
   userId: string;
   wallet: string;
+  /** A demo player: scores, but has nobody to notify. */
+  isSeed: boolean;
 }
 
 /**
@@ -42,8 +56,11 @@ export class GeneralScoringService {
     @Inject(DB) private readonly db: Db,
     @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(CALENDAR) private readonly calendar: GameCalendar,
     private readonly scoring: EntryScoringService,
     private readonly notifications: NotificationsService,
+    private readonly matchWeeks: MatchWeekService,
+    private readonly ledger: LedgerService,
   ) {}
 
   /** Banks everything owed up to [now]. Called from the price tick. */
@@ -68,39 +85,217 @@ export class GeneralScoringService {
 
   private async bank(candidate: Candidate, mode: SportMode, now: number): Promise<void> {
     const entry = await this.entryFor(candidate, mode, now);
-    // No entry means the roster isn't complete yet; it joins on a later tick.
+    // No entry means no held stock is in the lineup yet; it joins on a later tick.
     if (!entry) return;
 
-    await this.bankAlpha(candidate, mode, entry, now);
+    const alpha = await this.bankAlpha(candidate, mode, entry, now);
     await this.rollUpEvents(candidate, mode, entry, now);
-    await this.reSnapshot(candidate, mode, now);
+    await this.reSnapshot(candidate, mode, entry, now, alpha);
+    await this.recordLiveEvents(candidate, mode, now);
   }
 
-  /** Base alpha earned since the last bank, added to the running total. */
+  /**
+   * Live events (SCORING_PLAN.md §3.1): the role events today's session has
+   * produced so far, recorded as provisional. They bank nothing; the daily
+   * rollup confirms or disallows them. An event that falls away during the
+   * day shows as disallowed until it comes back.
+   */
+  private async recordLiveEvents(candidate: Candidate, mode: SportMode, now: number): Promise<void> {
+    const sessionStart = this.sessionStart(now);
+    if (now <= sessionStart) return;
+    const row = await this.db
+      .selectFrom('general_entries')
+      .select('session_snapshot')
+      .where('user_id', '=', candidate.userId)
+      .where('sport_mode', '=', mode)
+      .executeTakeFirst();
+    const snapshot = parse<LineupSnapshot>(row?.session_snapshot);
+    if (!snapshot) return;
+
+    const { breakdown } = await this.scoring.score(
+      snapshot,
+      candidate.wallet,
+      this.scoring.window(new Date(sessionStart), new Date(now)),
+      { parts: EVENTS_ONLY, at: now, caps: { sessionEvents: GENERAL_CAPS.sessionEvents } },
+    );
+    const live = breakdown.slots.flatMap((slot) =>
+      slot.events
+        .filter((e) => e.code !== 'cap' && e.points !== 0)
+        .map((e) => ({ slot, event: e })),
+    );
+
+    const existing = await this.db
+      .selectFrom('live_events')
+      .select(['mint', 'code', 'status'])
+      .where('user_id', '=', candidate.userId)
+      .where('sport_mode', '=', mode)
+      .where('session_start', '=', new Date(sessionStart))
+      .execute();
+    const seen = new Set(existing.map((e) => `${e.mint}:${e.code}`));
+    const firing = new Set(live.map(({ slot, event }) => `${slot.mint}:${event.code}`));
+
+    for (const { slot, event } of live) {
+      await this.db
+        .insertInto('live_events')
+        .values({
+          user_id: candidate.userId,
+          sport_mode: mode,
+          session_start: new Date(sessionStart),
+          slot_index: slot.slotIndex,
+          mint: slot.mint,
+          symbol: slot.symbol,
+          code: event.code,
+          label: event.label,
+          points: event.points,
+          at: new Date(now),
+          updated_at: new Date(now),
+        })
+        .onConflict((oc) =>
+          oc.columns(['user_id', 'sport_mode', 'session_start', 'mint', 'code']).doUpdateSet({
+            label: event.label,
+            points: event.points,
+            status: 'provisional',
+            updated_at: new Date(now),
+          }),
+        )
+        .execute();
+
+      // One "goal" notice per pick per day: only the first time it fires.
+      if (
+        !candidate.isSeed &&
+        !seen.has(`${slot.mint}:${event.code}`) &&
+        GOAL_CODES.has(event.code) &&
+        event.points > 0
+      ) {
+        await this.notifications.push({
+          userId: candidate.userId,
+          kind: 'goal',
+          title: `${event.label}! ${slot.symbol} scores`,
+          body: `Provisional: it's confirmed at the end of the day if ${slot.symbol} holds its gains.`,
+          data: { mode, mint: slot.mint, code: event.code },
+        });
+      }
+    }
+
+    const fellAway = existing.filter(
+      (e) => e.status === 'provisional' && !firing.has(`${e.mint}:${e.code}`),
+    );
+    for (const e of fellAway) {
+      await this.db
+        .updateTable('live_events')
+        .set({ status: 'disallowed', updated_at: new Date(now) })
+        .where('user_id', '=', candidate.userId)
+        .where('sport_mode', '=', mode)
+        .where('session_start', '=', new Date(sessionStart))
+        .where('mint', '=', e.mint)
+        .where('code', '=', e.code)
+        .execute();
+    }
+  }
+
+  /**
+   * Settles the live events of the sessions a rollup just closed: confirmed
+   * if the final day's events include them, disallowed if the price fell back.
+   */
+  private async settleLiveEvents(
+    userId: string,
+    mode: SportMode,
+    from: number,
+    to: number,
+    breakdown: EntryBreakdown | undefined,
+  ): Promise<void> {
+    const final = new Set(
+      (breakdown?.slots ?? []).flatMap((s) =>
+        s.events.filter((e) => e.points !== 0).map((e) => `${s.mint}:${e.code}`),
+      ),
+    );
+    const rows = await this.db
+      .selectFrom('live_events')
+      .select(['id', 'mint', 'code'])
+      .where('user_id', '=', userId)
+      .where('sport_mode', '=', mode)
+      .where('session_start', '>=', new Date(from))
+      .where('session_start', '<', new Date(to))
+      .where('status', '!=', 'confirmed')
+      .execute();
+    for (const row of rows) {
+      await this.db
+        .updateTable('live_events')
+        .set({
+          status: final.has(`${row.mint}:${row.code}`) ? 'confirmed' : 'disallowed',
+          updated_at: this.clock.date(),
+        })
+        .where('id', '=', row.id)
+        .execute();
+    }
+  }
+
+  /**
+   * True when [now] is the first bank of a new session. Ticks land a few
+   * minutes past the hour, never exactly on a boundary, so this compares the
+   * sessions of this bank and the last one rather than testing for equality.
+   */
+  private opensSession(entry: GeneralEntry, now: number): boolean {
+    return this.sessionStart(now) > this.sessionStart(new Date(entry.last_banked_at).getTime());
+  }
+
+  /**
+   * Base alpha earned since the last bank, added to the running total. Each
+   * pick is capped per tick and per session (GENERAL_CAPS).
+   */
   private async bankAlpha(
     candidate: Candidate,
     mode: SportMode,
     entry: GeneralEntry,
     now: number,
-  ): Promise<void> {
+  ): Promise<EntryBreakdown | undefined> {
     const start = new Date(entry.last_banked_at).getTime();
-    if (now <= start) return;
+    if (now <= start) return undefined;
 
     const snapshot = parse<LineupSnapshot>(entry.snapshot);
-    if (!snapshot) return;
+    if (!snapshot) return undefined;
+    // The cap resets with the session; this tick counts toward the new one.
+    const used = this.opensSession(entry, now)
+      ? {}
+      : (parse<Record<string, number>>(entry.session_base) ?? {});
     const { breakdown } = await this.scoring.score(
       snapshot,
       candidate.wallet,
       this.scoring.window(new Date(start), new Date(now)),
-      { exits: parse<SlotExits>(entry.exits) ?? {}, parts: BASE_ONLY, at: now },
+      {
+        exits: parse<SlotExits>(entry.exits) ?? {},
+        parts: BASE_ONLY,
+        at: now,
+        caps: {
+          tickBase: GENERAL_CAPS.tickBase,
+          sessionBase: GENERAL_CAPS.sessionBase,
+          sessionBaseUsed: used,
+        },
+      },
     );
-    await this.award(candidate.userId, mode, 'alpha', breakdown.total, now);
+    const sessionBase = { ...used };
+    for (const slot of breakdown.slots) {
+      if (slot.base !== 0) sessionBase[slot.mint] = round1((sessionBase[slot.mint] ?? 0) + slot.base);
+    }
+
+    // Each pick's share and who wore the armband, so a match week can name its
+    // man of the match and skill stats can take the multiplier back out.
+    const bySlot = Object.fromEntries(
+      breakdown.slots.flatMap((s) => (s.total !== 0 ? [[s.mint, s.total]] : [])),
+    );
+    const captain = breakdown.slots.find((s) => s.multiplier > 1);
+    await this.award(candidate.userId, mode, 'alpha', breakdown.total, now, {
+      slots: bySlot,
+      captain: captain?.mint ?? null,
+      multiplier: captain?.multiplier ?? 1,
+    });
     await this.db
       .updateTable('general_entries')
-      .set({ last_breakdown: JSON.stringify(breakdown) })
+      .set({ last_breakdown: JSON.stringify(breakdown), session_base: JSON.stringify(sessionBase) })
       .where('user_id', '=', candidate.userId)
       .where('sport_mode', '=', mode)
       .execute();
+    return breakdown;
   }
 
   /**
@@ -130,28 +325,34 @@ export class GeneralScoringService {
 
     const snapshot =
       parse<LineupSnapshot>(entry.session_snapshot) ?? parse<LineupSnapshot>(entry.snapshot);
+    let settled: EntryBreakdown | undefined;
     if (snapshot) {
       const { breakdown } = await this.scoring.score(
         snapshot,
         candidate.wallet,
         this.scoring.window(new Date(lastEvents), new Date(currentSession)),
-        { parts: EVENTS_ONLY, at: currentSession },
+        {
+          parts: EVENTS_ONLY,
+          at: currentSession,
+          caps: { sessionEvents: GENERAL_CAPS.sessionEvents },
+        },
       );
+      settled = breakdown;
       await this.award(candidate.userId, mode, 'events', breakdown.total, now, {
         slots: breakdown.slots.filter((s) => s.events.length > 0),
         teamEvents: breakdown.teamEvents,
       });
       // Once a day, not once a tick: this is the only scoring notification.
-      if (breakdown.total !== 0) {
-        const sign = breakdown.total > 0 ? '+' : '';
+      if (breakdown.total !== 0 && !candidate.isSeed) {
         await this.notifications.push({
           userId: candidate.userId,
           kind: 'points',
           title: "Yesterday's points are in",
-          body: `Your ${mode.replace('_', ' ')} team scored ${sign}${breakdown.total} from role events.`,
+          body: dailyPointsBody(mode.replace('_', ' '), breakdown),
         });
       }
     }
+    await this.settleLiveEvents(candidate.userId, mode, lastEvents, currentSession, settled);
 
     await this.db
       .updateTable('general_entries')
@@ -163,12 +364,21 @@ export class GeneralScoringService {
 
   /**
    * Re-locks the current lineup as the baseline for the next interval, which
-   * is what makes a substitution take effect from the next tick.
+   * is what makes a substitution take effect from the next tick. A pick whose
+   * jump was held this tick keeps its old baseline, so the next tick can tell
+   * whether the jump was real.
    */
-  private async reSnapshot(candidate: Candidate, mode: SportMode, now: number): Promise<void> {
-    const snapshot = await this.scoring.lockLineup(candidate.userId, candidate.wallet, mode);
-    if (!snapshot) return;
-    const openingSession = this.sessionStart(now) === now;
+  private async reSnapshot(
+    candidate: Candidate,
+    mode: SportMode,
+    entry: GeneralEntry,
+    now: number,
+    alpha: EntryBreakdown | undefined,
+  ): Promise<void> {
+    const locked = await this.scoring.lockLineup(candidate.userId, candidate.wallet, mode);
+    if (!locked) return;
+    const snapshot = carryHeldBaselines(locked, alpha);
+    const openingSession = this.opensSession(entry, now);
 
     await this.db
       .updateTable('general_entries')
@@ -185,41 +395,18 @@ export class GeneralScoringService {
   }
 
   /** Writes a ledger row and moves the running total by the same amount. */
-  async award(
+  award(
     userId: string,
     mode: SportMode,
-    kind: 'alpha' | 'events' | 'substitution',
+    kind: LedgerKind,
     points: number,
     at: number,
     detail?: unknown,
   ): Promise<void> {
-    if (points === 0) return;
-    await this.db.transaction().execute(async (trx) => {
-      await trx
-        .insertInto('points_ledger')
-        .values({
-          user_id: userId,
-          sport_mode: mode,
-          kind,
-          points,
-          detail: detail === undefined ? null : JSON.stringify(detail),
-          at: new Date(at),
-        })
-        .execute();
-      await trx
-        .insertInto('classic_scores')
-        .values({ user_id: userId, sport_mode: mode, total_points: points })
-        .onConflict((oc) =>
-          oc.columns(['user_id', 'sport_mode']).doUpdateSet((eb) => ({
-            total_points: eb(eb.ref('classic_scores.total_points'), '+', points),
-            updated_at: this.clock.date(),
-          })),
-        )
-        .execute();
-    });
+    return this.ledger.award(userId, mode, kind, points, at, detail);
   }
 
-  /** Loads the rolling entry, creating it the first time a roster is complete. */
+  /** Loads the rolling entry, creating it once the lineup holds at least one stock. */
   private async entryFor(
     candidate: Candidate,
     mode: SportMode,
@@ -234,7 +421,7 @@ export class GeneralScoringService {
     if (existing) return existing;
 
     const snapshot = await this.scoring.lockLineup(candidate.userId, candidate.wallet, mode);
-    if (!snapshot) return undefined;
+    if (!snapshot || !this.scoring.holdsAny(snapshot)) return undefined;
 
     await this.db
       .insertInto('general_entries')
@@ -265,11 +452,27 @@ export class GeneralScoringService {
       .where('sport_mode', '=', mode)
       .executeTakeFirst();
 
-    const start = this.sessionStart(this.clock.now());
+    const now = this.clock.now();
+    const start = this.sessionStart(now);
     const length = Math.max(1, this.config.sessionMinutes) * 60_000;
     const breakdown = parse<EntryBreakdown>(entry?.last_breakdown);
+    const week = this.calendar.weekAt(now);
 
     return {
+      matchWeek: {
+        number: week.number,
+        season: week.season,
+        weekOfSeason: week.weekOfSeason,
+        kickOff: week.kickOff.toISOString(),
+        fullTime: week.fullTime.toISOString(),
+        nextKickOff: week.nextKickOff.toISOString(),
+        points: await this.pointsSince(userId, mode, week.kickOff.getTime(), week.fullTime.getTime()),
+        // Before season 1 kicks off: points bank but don't count (LedgerService).
+        preSeason: now < this.calendar.season(1).startsAt.getTime(),
+      },
+      transferWindowOpen: this.calendar.inTransferWindow(now),
+      liveEvents: await this.liveEvents(userId, mode, start),
+      liveFixtures: await this.matchWeeks.liveFixtures(userId, mode, now),
       startsAt: new Date(start).toISOString(),
       endsAt: new Date(start + length).toISOString(),
       entered: entry !== undefined,
@@ -284,15 +487,38 @@ export class GeneralScoringService {
     };
   }
 
-  /** Points banked by a user in a sport since [from]. */
-  async pointsSince(userId: string, mode: SportMode, from: number): Promise<number> {
-    const row = await this.db
+  /** Today's live events for the team screen. */
+  private async liveEvents(userId: string, mode: SportMode, sessionStart: number): Promise<LiveEventDto[]> {
+    const rows = await this.db
+      .selectFrom('live_events')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .where('sport_mode', '=', mode)
+      .where('session_start', '=', new Date(sessionStart))
+      .orderBy('at')
+      .execute();
+    return rows.map((r) => ({
+      slotIndex: r.slot_index,
+      mint: r.mint,
+      symbol: r.symbol,
+      code: r.code,
+      label: r.label,
+      points: r.points,
+      status: r.status,
+      at: new Date(r.at).toISOString(),
+    }));
+  }
+
+  /** Points banked by a user in a sport since [from], up to [to] if given. */
+  async pointsSince(userId: string, mode: SportMode, from: number, to?: number): Promise<number> {
+    let query = this.db
       .selectFrom('points_ledger')
       .select((eb) => eb.fn.sum<string>('points').as('total'))
       .where('user_id', '=', userId)
       .where('sport_mode', '=', mode)
-      .where('at', '>=', new Date(from))
-      .executeTakeFirst();
+      .where('at', '>=', new Date(from));
+    if (to !== undefined) query = query.where('at', '<=', new Date(to));
+    const row = await query.executeTakeFirst();
     return Number(row?.total ?? 0);
   }
 
@@ -314,6 +540,8 @@ export class GeneralScoringService {
    */
   async chargeSubstitution(userId: string, mode: SportMode): Promise<number> {
     const now = this.clock.now();
+    // The weekend transfer window: substitutions are free and don't count.
+    if (this.calendar.inTransferWindow(now)) return 0;
     const row = await this.db
       .insertInto('daily_substitutions')
       .values({ user_id: userId, sport_mode: mode, day: new Date(utcDay(now)), used: 1 })
@@ -337,12 +565,54 @@ export class GeneralScoringService {
     const rows = await this.db
       .selectFrom('rosters')
       .innerJoin('users', 'users.id', 'rosters.user_id')
-      .select(['rosters.user_id as user_id', 'users.wallet_address as wallet_address'])
+      .select([
+        'rosters.user_id as user_id',
+        'users.wallet_address as wallet_address',
+        'users.is_seed as is_seed',
+      ])
       .where('rosters.sport_mode', '=', mode)
-      .where('users.is_seed', '=', false)
+      // Demo players are on this list too, once a roster has been seeded for
+      // them: their picks are real wallets, so their points are real alpha and
+      // the ladder moves while it is watched. They stay out of seasons, badges,
+      // weekly stats and skill ratings (`is_seed` filters in those services),
+      // which keeps demo totals off the record.
+      // Suspended Managers stop scoring; deleted ones have no rosters left.
+      .where('users.suspended_at', 'is', null)
       .execute();
-    return rows.map((row) => ({ userId: row.user_id, wallet: row.wallet_address }));
+    return rows.map((row) => ({
+      userId: row.user_id,
+      wallet: row.wallet_address,
+      isSeed: row.is_seed,
+    }));
   }
+}
+
+/**
+ * For each pick whose jump was held on this tick, keeps its pre-jump baseline
+ * (moved with the benchmark) and the pending direction in the next snapshot,
+ * instead of the fresh price.
+ */
+export function carryHeldBaselines(
+  next: LineupSnapshot,
+  breakdown: EntryBreakdown | undefined,
+): LineupSnapshot {
+  const held = new Map(
+    (breakdown?.slots ?? []).flatMap((s) => (s.guard?.held ? [[s.mint, s.guard.state] as const] : [])),
+  );
+  if (held.size === 0) return next;
+  return {
+    ...next,
+    slots: next.slots.map((slot) => {
+      const state = held.get(slot.mint);
+      const benchmarkNow = slot.benchmarkPrice ?? next.benchmarkPrice;
+      if (!state || state.benchmark <= 0 || benchmarkNow <= 0) return slot;
+      return {
+        ...slot,
+        startPrice: state.price * (benchmarkNow / state.benchmark),
+        pending: state.pending,
+      };
+    }),
+  };
 }
 
 /** jsonb arrives parsed from pg, but stay tolerant of string columns. */

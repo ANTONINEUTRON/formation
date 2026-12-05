@@ -1,16 +1,18 @@
 {
-  "id": "3869f765-94f7-42fd-9863-e81be2109542",
+  "id": "32e6c176-940b-4924-959c-94a358e5e560",
   "name": "Alice vs Bob",
   "mode": "football",
   "visibility": "private",
-  "joinCode": "24E0532E",
-  "startsAt": "2026-01-05T12:31:00.000Z",
-  "endsAt": "2026-01-05T13:31:00.000Z",
+  "joinCode": "D5BB9123",
+  "startsAt": "2026-01-06T15:31:00.000Z",
+  "endsAt": "2026-01-06T16:31:00.000Z",
   "status": "scheduled",
   "maxMembers": 2,
   "memberCount": 2,
-  "createdBy": "8Fpu…Npwe",
+  "createdBy": "FQGE_PvtQ",
   "joined": true,
   "joinable": false,
-  "standings": []
+  "standings": [],
+  "fixtures": [],
+  "table": []
 }

@@ -17,29 +17,46 @@ import { PriceTickService } from '../../src/scoring/price-tick.service.js';
 import { UsersService } from '../../src/users/users.service.js';
 import { XStocksService } from '../../src/xstocks/xstocks.service.js';
 import { migrate } from '../../src/scripts/migrate.js';
-import { FakeBalanceSource, FakeClock, FakePriceSource } from '../fakes/fakes.js';
+import { LLM_PROVIDER } from '../../src/assistant/llm.js';
+import { SKR_PAYMENTS } from '../../src/assistant/skr-payments.js';
+import { PUSH_SENDER } from '../../src/notifications/fcm.js';
+import {
+  FakeBalanceSource,
+  FakeClock,
+  FakeLlmProvider,
+  FakePriceSource,
+  FakePushSender,
+  FakeSkrPayments,
+} from '../fakes/fakes.js';
+
+/** SKR as the tests configure it, so purchases don't depend on the local .env. */
+export const TEST_SKR = { mint: 'SKR-test-mint', decimals: 6, treasury: 'treasury-test-account' };
 
 export const BENCHMARK_MINT = 'SPYx-test-mint';
 
+/** The one wallet ADMIN_WALLETS allows in tests. */
+export const ADMIN_WALLET = 'wallet-the_admin';
+
 /** A small, tier-complete stock pool: enough for every roster shape. */
 export const TEST_STOCKS = [
-  { mint: BENCHMARK_MINT, symbol: 'SPYx', company_name: 'S&P 500', tier: 'blue_chip' as const },
+  { mint: BENCHMARK_MINT, symbol: 'SPYx', company_name: 'S&P 500', tier: 'balanced' as const },
   { mint: 'mint-AAPL', symbol: 'AAPLx', company_name: 'Apple', tier: 'blue_chip' as const },
-  { mint: 'mint-MSFT', symbol: 'MSFTx', company_name: 'Microsoft', tier: 'blue_chip' as const },
-  { mint: 'mint-KO', symbol: 'KOx', company_name: 'Coca-Cola', tier: 'stable' as const },
-  { mint: 'mint-PG', symbol: 'PGx', company_name: 'P&G', tier: 'stable' as const },
-  { mint: 'mint-JNJ', symbol: 'JNJx', company_name: 'J&J', tier: 'stable' as const },
-  { mint: 'mint-WMT', symbol: 'WMTx', company_name: 'Walmart', tier: 'stable' as const },
-  { mint: 'mint-MCD', symbol: 'MCDx', company_name: "McDonald's", tier: 'stable' as const },
+  { mint: 'mint-MSFT', symbol: 'MSFTx', company_name: 'Microsoft', tier: 'balanced' as const },
+  { mint: 'mint-KO', symbol: 'KOx', company_name: 'Coca-Cola', tier: 'blue_chip' as const },
+  { mint: 'mint-PG', symbol: 'PGx', company_name: 'P&G', tier: 'blue_chip' as const },
+  { mint: 'mint-JNJ', symbol: 'JNJx', company_name: 'J&J', tier: 'blue_chip' as const },
+  { mint: 'mint-WMT', symbol: 'WMTx', company_name: 'Walmart', tier: 'blue_chip' as const },
+  { mint: 'mint-MCD', symbol: 'MCDx', company_name: "McDonald's", tier: 'blue_chip' as const },
   { mint: 'mint-JPM', symbol: 'JPMx', company_name: 'JPMorgan', tier: 'balanced' as const },
   { mint: 'mint-V', symbol: 'Vx', company_name: 'Visa', tier: 'balanced' as const },
   { mint: 'mint-MA', symbol: 'MAx', company_name: 'Mastercard', tier: 'balanced' as const },
   { mint: 'mint-ORCL', symbol: 'ORCLx', company_name: 'Oracle', tier: 'balanced' as const },
-  { mint: 'mint-UNH', symbol: 'UNHx', company_name: 'UnitedHealth', tier: 'balanced' as const },
-  { mint: 'mint-NVDA', symbol: 'NVDAx', company_name: 'NVIDIA', tier: 'growth' as const },
-  { mint: 'mint-META', symbol: 'METAx', company_name: 'Meta', tier: 'growth' as const },
-  { mint: 'mint-AMD', symbol: 'AMDx', company_name: 'AMD', tier: 'growth' as const },
+  { mint: 'mint-UNH', symbol: 'UNHx', company_name: 'UnitedHealth', tier: 'blue_chip' as const },
+  { mint: 'mint-NVDA', symbol: 'NVDAx', company_name: 'NVIDIA', tier: 'momentum' as const },
+  // Second momentum stock, so it plays up front in every sport's drafted team.
   { mint: 'mint-TSLA', symbol: 'TSLAx', company_name: 'Tesla', tier: 'momentum' as const },
+  { mint: 'mint-META', symbol: 'METAx', company_name: 'Meta', tier: 'momentum' as const },
+  { mint: 'mint-AMD', symbol: 'AMDx', company_name: 'AMD', tier: 'momentum' as const },
   { mint: 'mint-HOOD', symbol: 'HOODx', company_name: 'Robinhood', tier: 'momentum' as const },
   { mint: 'mint-PLTR', symbol: 'PLTRx', company_name: 'Palantir', tier: 'momentum' as const },
 ];
@@ -58,6 +75,30 @@ const TABLES = [
   'leagues',
   'notifications',
   'follows',
+  'assistant_profiles',
+  'credit_ledger',
+  'assistant_credits',
+  'assistant_usage',
+  'credit_purchases',
+  'credit_quotes',
+  'assistant_avatars',
+  'feedback',
+  'league_fixtures',
+  'live_events',
+  'weekly_stats',
+  'skill_ratings',
+  'device_tokens',
+  'push_preferences',
+  'push_log',
+  'admin_actions',
+  'wallet_holdings',
+  'wallet_reads',
+  'platform_snapshots',
+  'rpc_usage',
+  'badges',
+  'season_results',
+  'seasons',
+  'match_weeks',
   'users',
   'xstocks',
 ];
@@ -68,6 +109,12 @@ export interface Harness {
   clock: FakeClock;
   prices: FakePriceSource;
   balances: FakeBalanceSource;
+  /** Gemini is never called from tests. */
+  llm: FakeLlmProvider;
+  /** Nor is the chain, for credit purchases. */
+  skrPayments: FakeSkrPayments;
+  /** Nor FCM. */
+  pushes: FakePushSender;
   rosters: RosterService;
   general: GeneralScoringService;
   leagues: LeaguesService;
@@ -103,16 +150,36 @@ export async function createHarness(): Promise<Harness> {
   // Long enough that the background interval never fires during a test.
   process.env.PRICE_TICK_MINUTES = '1000';
   process.env.BENCHMARK_MINT = BENCHMARK_MINT;
+  // Tests never reach Backpack's live asset list.
+  process.env.BACKPACK_API_URL = '';
+  // Season 1 kicks off Monday 5 January 2026, so the test clock (a Tuesday
+  // morning ET) is mid match week, outside the free weekend transfer window.
+  process.env.SEASON_ANCHOR = '2026-01-05';
   process.env.AUTH_SECRET ||= 'test-secret';
   process.env.ADMIN_KEY ||= 'test-admin-key';
+  process.env.ADMIN_WALLETS = ADMIN_WALLET;
+  // Tests run the wallet snapshot job by hand.
+  process.env.WALLET_SNAPSHOT_EVERY_MIN = '0';
 
   await migrate(url);
 
   const clock = new FakeClock();
   const prices = new FakePriceSource();
   const balances = new FakeBalanceSource();
+  const llm = new FakeLlmProvider();
+  const skrPayments = new FakeSkrPayments();
+  const pushes = new FakePushSender();
+  process.env.SKR_MINT = TEST_SKR.mint;
+  process.env.SKR_DECIMALS = String(TEST_SKR.decimals);
+  process.env.ASSISTANT_TREASURY = TEST_SKR.treasury;
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(LLM_PROVIDER)
+    .useValue(llm)
+    .overrideProvider(SKR_PAYMENTS)
+    .useValue(skrPayments)
+    .overrideProvider(PUSH_SENDER)
+    .useValue(pushes)
     .overrideProvider(CLOCK)
     .useValue(clock)
     .overrideProvider(PRICE_SOURCE)
@@ -135,6 +202,9 @@ export async function createHarness(): Promise<Harness> {
     clock,
     prices,
     balances,
+    llm,
+    skrPayments,
+    pushes,
     rosters,
     general: app.get(GeneralScoringService),
     leagues: app.get(LeaguesService),
@@ -151,7 +221,12 @@ export async function createHarness(): Promise<Harness> {
       // Drop the 5-minute stock cache between tests.
       (xstocks as unknown as { cache?: unknown }).cache = undefined;
       for (const stock of TEST_STOCKS) prices.set(stock.mint, 100);
-      clock.set(Date.UTC(2026, 0, 5, 12, 0, 0));
+      llm.reset();
+      skrPayments.reset();
+      pushes.reset();
+      prices.set(TEST_SKR.mint, 0.02);
+      // Tuesday 6 January 2026, 10am ET: match week 1 of season 1 is under way.
+      clock.set(Date.UTC(2026, 0, 6, 15, 0, 0));
     },
 
     async close() {

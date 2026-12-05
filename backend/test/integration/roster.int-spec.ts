@@ -1,5 +1,5 @@
 import type { AuthUser } from '../../src/domain/dto.js';
-import { createHarness } from './harness.js';
+import { createHarness, TEST_STOCKS } from './harness.js';
 import type { Harness } from './harness.js';
 
 describe('rosters', () => {
@@ -26,6 +26,42 @@ describe('rosters', () => {
     ]);
     expect(roster.slots.every((s) => s.stock === null)).toBe(true);
     expect(await h.rosters.isComplete(user.id, 'football')).toBe(false);
+  });
+
+  it('fills an empty team from what the wallet holds, never twice', async () => {
+    // The player holds 10 of every test stock.
+    const roster = await h.rosters.fillFromHoldings(user, 'football');
+    expect(roster.slots.every((s) => s.stock !== null)).toBe(true);
+    expect(roster.slots.some((s) => s.stock?.symbol === 'SPYx')).toBe(false); // the benchmark
+    expect(roster.captainSlot).not.toBeNull();
+    expect(roster.viceCaptainSlot).not.toBeNull();
+    await expect(h.rosters.fillFromHoldings(user, 'football')).rejects.toThrow('already has players');
+
+    // A wallet with only blue chips fields the formation that plays most of them.
+    const keeper = await h.createPlayer('keeper');
+    h.balances.setAll(keeper.walletAddress, TEST_STOCKS.map((s) => s.mint), 0);
+    h.balances.setAll(keeper.walletAddress, ['mint-AAPL', 'mint-KO', 'mint-PG', 'mint-JNJ', 'mint-WMT', 'mint-MCD'], 5);
+    const defensive = await h.rosters.fillFromHoldings(keeper, 'football');
+    expect(defensive.formation).toMatch(/^5-/);
+    expect(defensive.slots.filter((s) => s.stock).length).toBe(6);
+  });
+
+  it("doesn't count a few cents of a stock as holding it", async () => {
+    // Test prices are $100, so 0.005 is 50 cents: under the $1 minimum.
+    h.balances.set(user.walletAddress, 'mint-AAPL', 0.005);
+    await expect(h.rosters.fillSlot(user, 'football', 0, 'mint-AAPL')).rejects.toThrow(/at least \$1/);
+    const roster = await h.rosters.getRoster(user, 'football');
+    expect(roster.bench.some((b) => b.stock.mint === 'mint-AAPL')).toBe(false);
+    // 0.01 is exactly $1: that counts.
+    h.balances.set(user.walletAddress, 'mint-AAPL', 0.01);
+    const filled = await h.rosters.fillSlot(user, 'football', 0, 'mint-AAPL');
+    expect(filled.slots[0].stock?.symbol).toBe('AAPLx');
+  });
+
+  it('says so when nothing held can play', async () => {
+    const empty = await h.createPlayer('empty');
+    h.balances.setAll(empty.walletAddress, TEST_STOCKS.map((s) => s.mint), 0);
+    await expect(h.rosters.fillFromHoldings(empty, 'basketball')).rejects.toThrow("can play yet");
   });
 
   it('fills a slot with a held, tier-matching stock', async () => {
@@ -82,6 +118,34 @@ describe('rosters', () => {
     await h.rosters.setCaptaincy(user, 'football', { captainSlot: 3 });
     const back = await h.rosters.setFormation(user, 'football', '5-3-2');
     expect(back.roster.captainSlot).toBe(3);
+  });
+
+  it('takes a pick off, leaving its position empty and moving the armband', async () => {
+    const picked = await h.draft(user, 'football');
+    await h.rosters.setCaptaincy(user, 'football', { captainSlot: 9, viceCaptainSlot: 0 });
+
+    const after = await h.rosters.clearSlot(user, 'football', 9);
+    expect(after.slots[9].stock).toBeNull();
+    // The stock is still owned, so it waits on the bench.
+    expect(after.bench.some((b) => b.stock.mint === picked[9])).toBe(true);
+    // The captain's armband passes to the vice-captain.
+    expect(after).toMatchObject({ captainSlot: 0, viceCaptainSlot: null });
+
+    await expect(h.rosters.clearSlot(user, 'football', 9)).rejects.toThrow(/already empty/);
+  });
+
+  it('charges taking off a scoring pick as a substitution, but not one no longer held', async () => {
+    const picked = await h.draft(user, 'football');
+    const used = async () =>
+      (await h.db.selectFrom('daily_substitutions').select('used').where('user_id', '=', user.id).executeTakeFirst())?.used ?? 0;
+
+    await h.rosters.clearSlot(user, 'football', 10);
+    expect(await used()).toBe(1);
+
+    // Sold (or under the minimum): it wasn't scoring, so it comes off free.
+    h.balances.set(user.walletAddress, picked[9], 0);
+    await h.rosters.clearSlot(user, 'football', 9);
+    expect(await used()).toBe(1);
   });
 
   it('only lets a filled slot wear the armband, and only in the right sports', async () => {

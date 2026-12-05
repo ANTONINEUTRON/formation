@@ -15,6 +15,9 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "seed": "nest build && node dist/scripts/seed.js",
+    "tiers": "nest build && node dist/scripts/tiers.js",
+    "season:reset": "nest build && node dist/scripts/reset-season.js",
+    "holders:find": "nest build && node dist/scripts/find-retail-holders.js",
     "db:migrate": "nest build && node dist/scripts/migrate.js",
     "db:migrate:test": "nest build && node dist/scripts/migrate.js --test",
     "db:reset:test": "nest build && node dist/scripts/migrate.js --test --reset",
@@ -28,6 +31,7 @@
     "test:all": "npm run test && npm run test:int && npm run test:e2e"
   },
   "dependencies": {
+    "@google/genai": "^2.28.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",

@@ -2,16 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:solana/base58.dart';
 
 import 'package:formation/core/constants/app_constants.dart';
 import 'package:formation/core/errors/app_exception.dart';
 import 'package:formation/core/utils/app_log.dart';
+import 'package:formation/core/utils/format.dart';
 import 'package:formation/domain/entity/notification.dart';
+import 'package:formation/features/assistant_manager/domain/assistant_models.dart';
+import 'package:formation/features/feedback/domain/feedback.dart';
 import 'package:formation/features/shared/data/formation_repository.dart';
+import 'package:formation/features/shared/data/session_store.dart';
 import 'package:formation/features/shared/domain/models.dart';
 import 'package:formation/features/shared/domain/roster_shapes.dart';
+import 'package:formation/features/wallet/data/wallet_connector.dart';
 
 /// Signs on behalf of the connected wallet (implemented by WalletCubit via MWA).
 abstract class WalletSigner {
@@ -22,26 +30,41 @@ abstract class WalletSigner {
 
   /// Signs and submits a serialized transaction. Returns the base58 signature.
   Future<String> signAndSendTransaction(Uint8List transaction);
+
+  /// Signs and submits several with one wallet approval. Signatures in order.
+  Future<List<String>> signAndSendTransactions(List<Uint8List> transactions);
+
+  /// A sign-in the wallet already signed while connecting, handed over once.
+  ///
+  /// Null when there is none, and then the challenge flow signs instead. On
+  /// the web there usually is one, and spending it is what lets sign-in avoid
+  /// a second wallet prompt — which Android Chrome would block.
+  SignInProof? takeSignInProof();
 }
 
 /// [FormationRepository] backed by the NestJS API.
 ///
 /// Signs in lazily on the first request: the wallet signs a one-time challenge
-/// and the backend returns a bearer token kept for the app session.
+/// and the backend returns a bearer token, which is kept on disk until it
+/// expires so a restart — or, on web, a page reload — does not cost the player
+/// another wallet prompt.
 class ApiRepository implements FormationRepository {
   ApiRepository({
     required String baseUrl,
     required WalletSigner signer,
     http.Client? client,
+    SessionStore? sessions,
   })  : _baseUrl = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl,
         _signer = signer,
-        _http = client ?? http.Client();
+        _http = client ?? http.Client(),
+        _sessions = sessions ?? SessionStore();
 
   static const _adminKey = String.fromEnvironment('ADMIN_KEY');
 
   final String _baseUrl;
   final WalletSigner _signer;
   final http.Client _http;
+  final SessionStore _sessions;
   final _changes = StreamController<void>.broadcast();
 
   String? _token;
@@ -62,6 +85,32 @@ class ApiRepository implements FormationRepository {
   }
 
   Future<void> _signIn() async {
+    // A token from a previous run beats asking the wallet to sign again.
+    final stored = await _sessions.read(_signer.walletAddress);
+    if (stored != null) {
+      _token = stored.token;
+      _userId = stored.userId;
+      return;
+    }
+
+    // Signed in already, while connecting: one wallet prompt instead of two.
+    final proof = _signer.takeSignInProof();
+    if (proof != null) {
+      try {
+        final result = await _request('POST', '/auth/siws', auth: false, body: {
+          'walletAddress': proof.address,
+          'message': base64Encode(proof.signedMessage),
+          'signature': base58encode(proof.signature),
+        }) as Map<String, dynamic>;
+        await _accept(result);
+        return;
+      } catch (e, s) {
+        // Most likely a backend from before /auth/siws. The challenge flow
+        // still works there, it just costs a second wallet prompt.
+        AppLog.error('Sign In With Solana was refused; using the challenge', e, s);
+      }
+    }
+
     final challenge = await _request('POST', '/auth/challenge',
         body: {'walletAddress': _signer.walletAddress}, auth: false) as Map<String, dynamic>;
     final signature = await _signer.signMessage(
@@ -71,8 +120,18 @@ class ApiRepository implements FormationRepository {
       'walletAddress': _signer.walletAddress,
       'signature': base58encode(signature),
     }) as Map<String, dynamic>;
+    await _accept(result);
+  }
+
+  /// Keeps the token from a successful sign-in, for this run and the next.
+  Future<void> _accept(Map<String, dynamic> result) async {
     _token = result['token'] as String;
     _userId = (result['user'] as Map<String, dynamic>)['id'] as String;
+    await _sessions.write(
+      walletAddress: _signer.walletAddress,
+      token: _token!,
+      userId: _userId,
+    );
   }
 
   Future<Object?> _request(
@@ -90,13 +149,25 @@ class ApiRepository implements FormationRepository {
         ...headers,
       });
     if (body != null) request.body = jsonEncode(body);
+    return _decode(method, path, await _send(request, auth: auth));
+  }
+
+  /// Sends [request] and turns transport failures and error statuses into
+  /// exceptions a player can read. Shared by JSON, upload and image calls.
+  Future<http.Response> _send(
+    http.BaseRequest request, {
+    bool auth = true,
+    Duration timeout = AppConstants.apiTimeout,
+  }) async {
+    final method = request.method;
+    final path = request.url.path;
 
     // Transport failures: no server, no DNS, no signal. The player only needs
     // to know it couldn't reach us; the cause is logged.
     final http.Response response;
     try {
       response = await http.Response.fromStream(
-        await _http.send(request).timeout(AppConstants.apiTimeout),
+        await _http.send(request).timeout(timeout),
       );
     } on TimeoutException catch (e, s) {
       AppLog.error('$method $path timed out', e, s);
@@ -110,22 +181,34 @@ class ApiRepository implements FormationRepository {
       );
     }
 
+    // A rejected token is worth nothing on the next request either, so drop
+    // the stored copy too and let the wallet mint a fresh one.
+    if (response.statusCode == 401 && auth) {
+      _token = null;
+      _sessions.clear().ignore();
+    }
+    if (response.statusCode >= 400) {
+      Object? decoded;
+      try {
+        decoded = response.body.isEmpty ? null : jsonDecode(response.body);
+      } on FormatException {
+        decoded = null;
+      }
+      throw _failure(method, path, response.statusCode, decoded);
+    }
+    return response;
+  }
+
+  Object? _decode(String method, String path, http.Response response) {
     // A proxy or captive portal can return HTML where JSON is expected.
-    Object? decoded;
     try {
-      decoded = response.body.isEmpty ? null : jsonDecode(response.body);
+      return response.body.isEmpty ? null : jsonDecode(response.body);
     } on FormatException catch (e, s) {
       AppLog.error('$method $path returned a non-JSON body', e, s);
       throw const NetworkException(
         message: 'Formation sent something unexpected. Please try again.',
       );
     }
-
-    if (response.statusCode == 401 && auth) _token = null;
-    if (response.statusCode >= 400) {
-      throw _failure(method, path, response.statusCode, decoded);
-    }
-    return decoded;
   }
 
   /// Turns an error response into an exception whose message is safe to show.
@@ -138,6 +221,12 @@ class ApiRepository implements FormationRepository {
     final message = raw is List ? raw.join(', ') : raw as String?;
     AppLog.warn('$method $path failed with $status: ${message ?? "no message"}');
 
+    // 502 and 503 are also how the backend says an upstream (the assistant's
+    // model) failed or is switched off. Those messages are written for the
+    // player — "you were not charged" — whereas a proxy's 502 has no message.
+    if ((status == 502 || status == 503) && message != null) {
+      return NetworkException(message: message, statusCode: status);
+    }
     if (status >= 500) {
       return NetworkException(
         message: 'Formation is having trouble right now. Please try again shortly.',
@@ -151,6 +240,12 @@ class ApiRepository implements FormationRepository {
     }
     if (status == 404) {
       return NotFoundException(message: message ?? 'We could not find that.');
+    }
+    if (status == 402) {
+      return ValidationException(
+        message: message ?? 'You are out of Assistant Manager credits.',
+        code: outOfCreditsCode,
+      );
     }
     return ValidationException(message: message ?? 'That request was not accepted.');
   }
@@ -191,6 +286,13 @@ class ApiRepository implements FormationRepository {
   }
 
   @override
+  Future<Roster> clearSlot(SportMode mode, int slotIndex) async {
+    final json = await _request('DELETE', '/roster/${mode.apiValue}/slots/$slotIndex');
+    _notify();
+    return _roster(mode, json as Map<String, dynamic>);
+  }
+
+  @override
   Future<FormationChange> setFormation(SportMode mode, String formation) async {
     final json = await _request('PUT', '/roster/${mode.apiValue}/formation',
         body: {'formation': formation}) as Map<String, dynamic>;
@@ -221,12 +323,26 @@ class ApiRepository implements FormationRepository {
   @override
   Future<List<LeaderboardEntry>> getLeaderboard(
     SportMode mode, {
-    LeaguePeriod period = const LeaguePeriod.allTime(),
+    LeaguePeriod period = const LeaguePeriod.season(),
   }) async {
     final query = Uri(queryParameters: period.query).query;
     final list = await _request('GET', '/league/${mode.apiValue}?$query') as List;
     return list.cast<Map<String, dynamic>>().map(LeaderboardEntry.fromJson).toList();
   }
+
+  @override
+  Future<MatchWeekResult> getMatchWeekResult(SportMode mode, {int? week}) async {
+    final json = await _request(
+      'GET',
+      '/match-week/${mode.apiValue}/result${week == null ? '' : '?week=$week'}',
+    ) as Map<String, dynamic>;
+    return MatchWeekResult.fromJson(json);
+  }
+
+  @override
+  Future<PortfolioHealth> getPortfolioHealth(SportMode mode) async => PortfolioHealth.fromJson(
+        await _request('GET', '/match-week/${mode.apiValue}/health') as Map<String, dynamic>,
+      );
 
   @override
   Future<List<PayToken>> getPayTokens() async {
@@ -250,14 +366,66 @@ class ApiRepository implements FormationRepository {
 
   @override
   Future<double> executeSwap(SwapQuote quote) async {
-    final built = await _request('POST', '/swap/build', body: {'quoteId': quote.quoteId})
-        as Map<String, dynamic>;
+    await _signAndConfirm(quote.quoteId);
+    return quote.estimatedShares;
+  }
+
+  @override
+  Future<List<SwapOutcome>> executeSwaps(List<SwapQuote> quotes) async {
+    // Build every transaction first, so the wallet is asked once, for all.
+    final errors = <int, String>{};
+    final built = <int, Uint8List>{};
+    for (final (i, quote) in quotes.indexed) {
+      try {
+        final json = await _request('POST', '/swap/build', body: {'quoteId': quote.quoteId}) as Map<String, dynamic>;
+        built[i] = base64Decode(json['swapTransaction'] as String);
+      } catch (e) {
+        errors[i] = errorText(e);
+      }
+    }
+    if (built.isNotEmpty) {
+      final order = built.keys.toList();
+      final signatures = await _signer.signAndSendTransactions([for (final i in order) built[i]!]);
+      // Each lands, or doesn't, on its own.
+      await Future.wait([
+        for (final (n, i) in order.indexed)
+          _request('POST', '/swap/confirm', body: {'signature': signatures[n]}).then<void>(
+            (_) {},
+            onError: (Object e) => errors[i] = errorText(e),
+          ),
+      ]);
+      _notify();
+    }
+    return [for (final (i, quote) in quotes.indexed) (quote: quote, error: errors[i])];
+  }
+
+  @override
+  Future<Roster> fillFromHoldings(SportMode mode) async {
+    final json = await _request('POST', '/roster/${mode.apiValue}/from-holdings');
+    _notify();
+    return _roster(mode, json as Map<String, dynamic>);
+  }
+
+  @override
+  Future<SellQuote> getSellQuote(XStock stock, double shares) async {
+    final json = await _request('POST', '/swap/sell-quote', body: {'mint': stock.mint, 'shares': shares});
+    return SellQuote.fromJson(stock, json as Map<String, dynamic>);
+  }
+
+  @override
+  Future<double> executeSell(SellQuote quote) async {
+    await _signAndConfirm(quote.quoteId);
+    return quote.estimatedUsdc;
+  }
+
+  /// Builds the quoted swap, has the wallet sign and send it, and waits for it to land.
+  Future<void> _signAndConfirm(String? quoteId) async {
+    final built = await _request('POST', '/swap/build', body: {'quoteId': quoteId}) as Map<String, dynamic>;
     final signature = await _signer.signAndSendTransaction(
       base64Decode(built['swapTransaction'] as String),
     );
     await _request('POST', '/swap/confirm', body: {'signature': signature});
     _notify();
-    return quote.estimatedShares;
   }
 
   // ── Leagues ────────────────────────────────────────────────────────────────
@@ -342,6 +510,13 @@ class ApiRepository implements FormationRepository {
   }
 
   @override
+  Future<Manager> getManagerAsGuest(String userId, SportMode mode) async {
+    final json = await _request('GET', '/managers/$userId?mode=${mode.apiValue}', auth: false)
+        as Map<String, dynamic>;
+    return Manager.fromJson(json, rosterShape(mode, json['formation'] as String?));
+  }
+
+  @override
   Future<bool> setFollowing(String userId, {required bool following}) async {
     await _request(following ? 'POST' : 'DELETE', '/managers/$userId/follow');
     _notify();
@@ -372,6 +547,163 @@ class ApiRepository implements FormationRepository {
   Future<void> markAllNotificationsRead() async {
     await _request('POST', '/notifications/read-all');
     _notify();
+  }
+
+  @override
+  Future<void> registerPushDevice({required String token, required String platform, String? timeZone}) async {
+    await _request('POST', '/notifications/devices', body: {
+      'token': token,
+      'platform': platform,
+      'timeZone': ?timeZone,
+    });
+  }
+
+  @override
+  Future<void> unregisterPushDevice(String token) async {
+    await _request('DELETE', '/notifications/devices/${Uri.encodeComponent(token)}');
+  }
+
+  @override
+  Future<PushSettings> getPushSettings() async =>
+      PushSettings.fromJson(await _request('GET', '/notifications/settings') as Map<String, dynamic>);
+
+  @override
+  Future<PushSettings> savePushSettings({
+    Map<String, bool>? categories,
+    bool? quietEnabled,
+    int? quietStart,
+    int? quietEnd,
+    String? timeZone,
+  }) async {
+    final json = await _request('PUT', '/notifications/settings', body: {
+      'categories': ?categories,
+      'quietEnabled': ?quietEnabled,
+      'quietStart': ?quietStart,
+      'quietEnd': ?quietEnd,
+      'timeZone': ?timeZone,
+    });
+    return PushSettings.fromJson(json as Map<String, dynamic>);
+  }
+
+  // ── Assistant Manager ──────────────────────────────────────────────────────
+
+  @override
+  Future<AssistantProfile> getAssistant() async =>
+      AssistantProfile.fromJson(await _request('GET', '/assistant') as Map<String, dynamic>);
+
+  @override
+  Future<AssistantProfile> setAssistantCharacter(String characterId) async =>
+      AssistantProfile.fromJson(
+        await _request('PUT', '/assistant/character', body: {'characterId': characterId})
+            as Map<String, dynamic>,
+      );
+
+  @override
+  Future<AssistantReply> askAssistant(
+    AssistantContext context,
+    List<AssistantMessage> messages,
+  ) async {
+    final json = await _request('POST', '/assistant/chat', body: {
+      'context': context.toJson(),
+      'messages': [for (final m in messages) m.toJson()],
+    });
+    return AssistantReply.fromJson(json as Map<String, dynamic>);
+  }
+
+  @override
+  Future<StarterSquad> draftStarterSquad(SportMode mode, {required double budgetUsd, String? style}) async {
+    final json = await _request('POST', '/assistant/starter', body: {
+      'mode': mode.apiValue,
+      'budgetUsd': budgetUsd,
+      'style': ?style,
+    });
+    return StarterSquad.fromJson(json as Map<String, dynamic>);
+  }
+
+  @override
+  Future<int> createAvatar({
+    required Uint8List photo,
+    required String mimeType,
+    required String personality,
+    String? name,
+  }) async {
+    await _ensureSignedIn();
+    final request = http.MultipartRequest('POST', Uri.parse('$_baseUrl/assistant/avatar'))
+      ..headers['authorization'] = 'Bearer $_token'
+      ..fields.addAll({'personality': personality, 'consent': 'true', if (name != null && name.isNotEmpty) 'name': name})
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'photo',
+          photo,
+          filename: 'photo.${mimeType.split('/').last}',
+          contentType: MediaType.parse(mimeType),
+        ),
+      );
+    // Four images are drawn, one after another; give it room.
+    final response = await _send(request, timeout: const Duration(minutes: 5));
+    final json = _decode('POST', '/assistant/avatar', response) as Map<String, dynamic>;
+    return (json['credits'] as num).toInt();
+  }
+
+  @override
+  Future<void> sendFeedback({
+    required FeedbackKind kind,
+    required String message,
+    int? rating,
+    Uint8List? screenshot,
+    String? screenshotMime,
+  }) async {
+    await _ensureSignedIn();
+    final info = await PackageInfo.fromPlatform();
+    final request = http.MultipartRequest('POST', Uri.parse('$_baseUrl/feedback'))
+      ..headers['authorization'] = 'Bearer $_token'
+      ..fields.addAll({
+        'kind': kind.name,
+        'message': message,
+        'rating': ?rating?.toString(),
+        'appVersion': '${info.version}+${info.buildNumber}',
+        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+      });
+    if (screenshot != null && screenshotMime != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'screenshot',
+          screenshot,
+          filename: 'screenshot.${screenshotMime.split('/').last}',
+          contentType: MediaType.parse(screenshotMime),
+        ),
+      );
+    }
+    final response = await _send(request, timeout: const Duration(minutes: 1));
+    _decode('POST', '/feedback', response);
+  }
+
+  @override
+  Future<Uint8List> avatarImage(AssistantPose pose) async {
+    await _ensureSignedIn();
+    final request = http.Request('GET', Uri.parse('$_baseUrl/assistant/avatar/${pose.name}'))
+      ..headers['authorization'] = 'Bearer $_token';
+    return (await _send(request)).bodyBytes;
+  }
+
+  @override
+  Future<CreditQuote> quoteCredits(CreditPack pack) async {
+    final json = await _request('POST', '/assistant/credits/quote', body: {'packId': pack.id});
+    return CreditQuote.fromJson(pack, json as Map<String, dynamic>);
+  }
+
+  @override
+  Future<int> buyCredits(CreditQuote quote) async {
+    final built = await _request('POST', '/assistant/credits/build', body: {'quoteId': quote.quoteId})
+        as Map<String, dynamic>;
+    final signature = await _signer.signAndSendTransaction(
+      base64Decode(built['transaction'] as String),
+    );
+    final confirmed = await _request('POST', '/assistant/credits/confirm', body: {
+      'quoteId': quote.quoteId,
+      'signature': signature,
+    }) as Map<String, dynamic>;
+    return (confirmed['credits'] as num).toInt();
   }
 
   // ── Demo controls ──────────────────────────────────────────────────────────

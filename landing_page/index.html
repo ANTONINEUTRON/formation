@@ -4,1202 +4,749 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
-  <title>Formation — we make your portfolio interesting</title>
-  <meta name="description" content="Turn the stocks you already own into a team you can play with. Pick a sport, set your lineup and beat the market — you keep every share.">
+  <title>Formation — turn your stocks into a fantasy team</title>
+  <meta name="description" content="Turn your stocks into a fantasy team. Score when your picks beat the market. Your stocks never leave your wallet.">
   <link rel="canonical" href="https://formation.titalabs.xyz/">
-
-  <!-- Dark chrome on mobile, matching the page's own ground. -->
   <meta name="theme-color" content="#0A1410">
 
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="favicon.png">
 
-  <!-- Link previews. Add an og-image.png (1200x630) here when you have one;
-       without it, shares fall back to a text-only card. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Formation">
-  <meta property="og:title" content="We make your portfolio interesting">
-  <meta property="og:description" content="Turn the stocks you already own into a team you can play with. Pick a sport, set your lineup and beat the market — you keep every share.">
+  <meta property="og:title" content="Turn your stocks into a fantasy team">
+  <meta property="og:description" content="Score when your picks beat the market. Football, basketball or American football — your stocks never leave your wallet.">
   <meta property="og:url" content="https://formation.titalabs.xyz/">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="We make your portfolio interesting">
-  <meta name="twitter:description" content="Turn the stocks you already own into a team you can play with. Pick a sport, set your lineup and beat the market — you keep every share.">
+  <meta name="twitter:title" content="Turn your stocks into a fantasy team">
+  <meta name="twitter:description" content="Score when your picks beat the market. Football, basketball or American football — your stocks never leave your wallet.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 
+  <!-- Material Symbols, the icon family the app uses; only these four glyphs are downloaded. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,500,1,0&icon_names=check,sports_basketball,sports_football,sports_soccer&display=block">
+  <link rel="stylesheet" href="/assets/site.css">
+
+  <!-- This page only. Shared styles are in assets/site.css. Every animation
+       starts from a visible end state, so with reduced motion (which
+       site.css turns off) the page is complete and still. -->
   <style>
-    :root {
-      color-scheme: dark;
-      padding-top: env(safe-area-inset-top, 0px);
-      padding-bottom: env(safe-area-inset-bottom, 0px);
-    }
-    img { max-width: 100%; }
-    [hidden] { display: none !important; }
-  </style>
-  <style>
-  /* A floodlit night pitch. Single committed theme — the page paints its own
-     ground and every colour explicitly, so it holds on any host background. */
-  :root {
-    color-scheme: dark;
+  /* ── Reveal on scroll ────────────────────────────────────────────────── */
+  [data-reveal] { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+  [data-reveal].in { opacity: 1; transform: none; }
+  [data-reveal="2"] { transition-delay: .1s; }
+  .no-io [data-reveal] { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { [data-reveal] { opacity: 1; transform: none; } }
 
-    --pitch:      #0A1410;
-    --pitch-deep: #060D0A;
-    --turf:       #123122;
-    --turf-lit:   #18402C;
-    --line:       #24503A;
-    --chalk:      #EDF2EC;
-    --chalk-dim:  #9DB3A5;
-    --chalk-faint:#6B8577;
-    --lime:        #B8FF3C;
-    --lime-deep:   #8FD617;
-    --amber:       #FFB43C;
-    --down:        #FF5C5C;
+  .rise { display: inline-block; animation: rise .8s cubic-bezier(.2,.7,.2,1) backwards; }
+  .rise:nth-child(2) { animation-delay: .08s; } .rise:nth-child(3) { animation-delay: .16s; }
+  .rise:nth-child(4) { animation-delay: .24s; } .rise:nth-child(5) { animation-delay: .32s; }
+  .rise:nth-child(6) { animation-delay: .4s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(0.5em); } }
+  .fade-up { animation: rise .8s .5s cubic-bezier(.2,.7,.2,1) backwards; }
+  .glow--live { animation: breathe 7s ease-in-out infinite alternate; }
+  @keyframes breathe { to { opacity: .55; transform: scale(1.08); } }
 
-    --display: 'Anton', 'Arial Narrow', Impact, sans-serif;
-    --body: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* ── The story: copy scrolls, the phone stays and changes screens ──── */
+  /* --pw is the phone's width; its screen is twice as tall. On a phone it
+     is sized to the bottom ~55% of the screen, where it stays pinned. */
+  .story { position: relative; --pw: 300px; --ph: calc(var(--pw) * 2 + 24px); --nav: 70px; }
+  .story__in { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; }
+  .story__phone {
+    grid-column: 2; grid-row: 1;
+    align-self: start;
+    position: sticky; top: calc((100vh - var(--ph)) / 2);
+    margin-top: calc((100vh - var(--nav) - var(--ph)) / 2);
+    z-index: 0;
+  }
+  .story__steps { grid-column: 1; grid-row: 1; position: relative; z-index: 1; }
+  .panel { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding-block: 40px; }
+  .panel--hero { min-height: calc(100vh - var(--nav)); }
+  .panel:last-child { min-height: 90vh; }
 
-    --gutter: 20px;
-    --maxw: 1140px;
-    --r: 4px;
-  }
-
-  body {
-    margin: 0;
-    background: var(--pitch);
-    color: var(--chalk);
-    font-family: var(--body);
-    font-size: 16px;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-  .wrap {
-    max-width: var(--maxw);
-    margin: 0 auto;
-    padding-inline: var(--gutter);
-  }
-
-  h1, h2, h3 { margin: 0; font-weight: 400; text-wrap: balance; }
-  p { margin: 0; }
-  a { color: inherit; }
-
-  .eyebrow {
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--lime);
-    margin: 0;
-  }
-  .eyebrow--dim { color: var(--chalk-faint); }
-
-  /* ── Floodlight: one ambient gradient, no animation ─────────────────── */
-  .glow {
-    position: absolute;
-    inset: 0;
-    background:
-      radial-gradient(120% 80% at 78% -10%, rgba(184,255,60,0.12), transparent 60%),
-      radial-gradient(90% 70% at 8% 0%, rgba(255,180,60,0.07), transparent 55%);
-    pointer-events: none;
-  }
-
-  /* ── Top bar ─────────────────────────────────────────────────────────── */
-  .nav {
-    position: relative;
-    z-index: 2;
-    border-bottom: 1px solid var(--line);
-  }
-  .nav__in {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding-block: 16px;
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    font-family: var(--display);
-    font-size: 21px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .brand__logo {
-    width: 28px; height: 28px;
-    flex: none;
-    object-fit: contain;
-    display: block;
-  }
-  .nav__links { display: flex; gap: 22px; align-items: center; }
-  .nav__links a {
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--chalk-dim);
-    text-decoration: none;
-  }
-  .nav__links a:hover { color: var(--chalk); }
-  @media (max-width: 720px) { .nav__links a:not(.btn) { display: none; } }
-
-  /* ── Buttons ─────────────────────────────────────────────────────────── */
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 11px 19px;
-    border-radius: var(--r);
-    font-family: var(--body);
-    font-size: 14.5px;
-    font-weight: 700;
-    text-decoration: none;
-    letter-spacing: 0.01em;
-    border: 1px solid transparent;
-    white-space: nowrap;
-    transition: background-color .15s, border-color .15s, color .15s;
-  }
-  .btn--go {
-    background: var(--lime);
-    color: #0A1410;
-  }
-  .btn--go:hover { background: #CBFF63; }
-  .btn--ghost {
-    border-color: var(--line);
-    color: var(--chalk);
-  }
-  .btn--ghost:hover { border-color: var(--chalk-faint); background: rgba(237,242,236,0.04); }
-  .btn--lg { padding: 14px 26px; font-size: 16px; }
-  .btn:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
-  a:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
-
-  /* ── Hero ────────────────────────────────────────────────────────────── */
-  .hero { position: relative; overflow: hidden; }
-  .hero__in {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    grid-template-columns: 1.05fr 0.95fr;
-    gap: 56px;
-    align-items: center;
-    padding-block: 64px 72px;
-  }
   @media (max-width: 900px) {
-    .hero__in { grid-template-columns: 1fr; gap: 44px; padding-block: 44px 52px; }
+    .story { --pw: clamp(160px, calc((57svh - 24px) / 2), 250px); }
+    .story__in { grid-template-columns: 1fr; gap: 0; }
+    .story__phone {
+      grid-column: 1;
+      top: calc(100svh - var(--ph) - 14px);
+      /* Below the hero copy and button; on a short screen it starts lower,
+         peeking from the bottom, and rises into place as you scroll. */
+      margin-top: max(calc(100svh - var(--nav) - var(--ph) - 14px), 290px);
+    }
+    .story__steps { grid-column: 1; }
+    /* Copy sits in the top of the screen, above the pinned phone. */
+    /* Room at the top for the start bar that slides down once you scroll. */
+    .panel { min-height: 100svh; justify-content: flex-start; padding-block: 80px 0; text-align: center; }
+    .panel--hero { min-height: calc(100svh - var(--nav)); padding-top: 18px; }
+    .panel:last-child { min-height: 100svh; }
+    .cap { background: rgba(10,20,16,.9); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 20px; }
+    .panel--hero .cap { background: none; border: 0; backdrop-filter: none; padding: 8px 0 0; }
   }
 
   .hero h1 {
     font-family: var(--display);
-    font-size: clamp(42px, 7.4vw, 78px);
-    line-height: 0.94;
-    letter-spacing: -0.005em;
-    text-transform: uppercase;
-    margin-block: 18px 22px;
-  }
-  .hero h1 em {
-    font-style: normal;
-    color: var(--lime);
-  }
-  .hero__sub {
-    font-size: clamp(16.5px, 2vw, 19px);
-    color: var(--chalk-dim);
-    max-width: 30em;
-  }
-  .hero__sub strong { color: var(--chalk); font-weight: 600; }
-  .hero__cta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 30px;
-  }
-  .hero__note {
-    margin-top: 16px;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--chalk-faint);
-    letter-spacing: 0.02em;
-  }
-
-  /* ── Team sheet: the hero object ──────────────────────────────────────── */
-  .sheet {
-    background: linear-gradient(170deg, var(--turf-lit), var(--turf) 55%, #0E2619);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: 0 30px 70px -30px rgba(0,0,0,0.85);
-  }
-  .sheet__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 12px 15px;
-    border-bottom: 1px solid var(--line);
-    background: rgba(6,13,10,0.45);
-  }
-  .sheet__label {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    color: var(--chalk-faint);
-  }
-  .sheet__pts {
-    font-family: var(--mono);
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--lime);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Pitch markings drawn with gradients rather than images. */
-  .pitch {
-    position: relative;
-    padding: 22px 14px 18px;
-    background-image:
-      linear-gradient(to right, rgba(237,242,236,0.075) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(237,242,236,0.055) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 25%;
-  }
-  .pitch::before {
-    content: "";
-    position: absolute;
-    left: 50%; bottom: -1px;
-    width: 116px; height: 34px;
-    transform: translateX(-50%);
-    border: 1px solid rgba(237,242,236,0.13);
-    border-bottom: none;
-    border-radius: 4px 4px 0 0;
-  }
-
-  /* Three formations share one box and cross-fade. The box is sized by the
-     tallest (football's four rows) so switching never reflows the hero. */
-  .forms {
-    position: relative;
-    min-height: 292px;
-  }
-  .form {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    opacity: 0;
-    visibility: hidden;
-    transform: scale(0.985);
-    transition: opacity .55s ease, transform .55s ease, visibility .55s;
-  }
-  /* Football is the resting state, so the first still frame is never blank. */
-  .form.is-on {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-  }
-  @media (max-width: 380px) { .forms { min-height: 320px; } }
-
-  .row {
-    display: flex;
-    justify-content: center;
-    gap: 7px;
-    margin-bottom: 11px;
-  }
-  .row:last-child { margin-bottom: 0; }
-
-  /* Sport switcher: real buttons, because they are operable. */
-  .switch {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .switch__b {
-    appearance: none;
-    -webkit-appearance: none;
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 4px 11px;
-    font-family: var(--mono);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--chalk-faint);
-    cursor: pointer;
-    transition: color .2s, border-color .2s, background-color .2s;
-  }
-  .switch__b:hover { color: var(--chalk-dim); border-color: var(--chalk-faint); }
-  .switch__b[aria-pressed="true"] {
-    color: #0A1410;
-    background: var(--lime);
-    border-color: var(--lime);
-  }
-  .switch__b:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
-
-  .slot {
-    flex: 1 1 0;
-    min-width: 0;
-    background: rgba(6,13,10,0.62);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    padding: 7px 5px 6px;
-    text-align: center;
-  }
-  .slot__pos {
-    font-family: var(--mono);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    color: var(--chalk-faint);
-  }
-  .slot__tkr {
-    font-family: var(--mono);
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    margin-top: 2px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .slot__d {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    margin-top: 1px;
-  }
-  .up { color: var(--lime); }
-  .dn { color: var(--down); }
-  .flat { color: var(--chalk-faint); }
-  /* Tier tints: the legend below the pitch refers to these. */
-  .slot--bc { border-color: rgba(127,216,255,0.45); }
-  .slot--bc .slot__pos { color: #7FD8FF; }
-  .slot--st { border-color: rgba(157,179,165,0.45); }
-  .slot--st .slot__pos { color: #9DB3A5; }
-  .slot--ba { border-color: rgba(201,180,255,0.45); }
-  .slot--ba .slot__pos { color: #C9B4FF; }
-  .slot--gr { border-color: rgba(184,255,60,0.4); }
-  .slot--gr .slot__pos { color: var(--lime); }
-  /* FLEX takes any tier, so it reads as dashed rather than tinted. */
-  .slot--fx { border-style: dashed; border-color: var(--chalk-faint); }
-  .slot--mo { border-color: rgba(255,180,60,0.5); }
-  .slot--mo .slot__pos { color: var(--amber); }
-  /* Captain is a role, not a tier, so it reads as a ring rather than a tint. */
-  .slot--c { box-shadow: inset 0 0 0 1px var(--amber); }
-  .slot--c .slot__tkr::after { content: " C"; color: var(--amber); font-size: 9px; vertical-align: super; }
-
-  .sheet__foot {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    padding: 11px 15px 13px;
-    border-top: 1px solid var(--line);
-    background: rgba(6,13,10,0.45);
-  }
-  .key {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--chalk-faint);
-  }
-  .key i {
-    width: 7px; height: 7px; border-radius: 1px;
-    background: currentColor;
-    flex: none;
-  }
-  .key--bc { color: #7FD8FF; }
-  .key--st { color: #9DB3A5; }
-  .key--ba { color: #C9B4FF; }
-  .key--gr { color: var(--lime); }
-  .key--mo { color: var(--amber); }
-
-  /* ── Section furniture ───────────────────────────────────────────────── */
-  .sec { padding-block: 72px; border-top: 1px solid var(--line); }
-  @media (max-width: 720px) { .sec { padding-block: 52px; } }
-  .sec__head { max-width: 40rem; }
-  .sec h2 {
-    font-family: var(--display);
-    font-size: clamp(28px, 4.2vw, 44px);
-    line-height: 1.02;
-    letter-spacing: 0.002em;
+    font-size: clamp(40px, 7.4vw, 88px);
+    line-height: 0.92;
     text-transform: uppercase;
     margin-block: 14px 16px;
   }
-  .sec__lede { color: var(--chalk-dim); font-size: 17px; max-width: 34em; }
+  .hero h1 em { font-style: normal; color: var(--lime); display: inline-block; }
+  .hero__sub { font-size: clamp(16px, 2.1vw, 21px); color: var(--chalk); font-weight: 600; }
+  .hero__cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+  .ticks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 20px; padding: 0; list-style: none; font-size: 13.5px; color: var(--chalk-dim); }
+  .ticks li { display: flex; align-items: center; gap: 7px; }
+  .ticks li::before {
+    content: "check"; color: var(--lime);
+    font-family: 'Material Symbols Rounded'; font-size: 18px; line-height: 1;
+    font-feature-settings: 'liga'; -webkit-font-feature-settings: 'liga';
+  }
+  .icon {
+    font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal;
+    font-size: 1.25em; line-height: 1; display: inline-block; vertical-align: middle;
+    font-feature-settings: 'liga'; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased;
+  }
+  @media (max-width: 900px) {
+    .hero__cta { justify-content: center; margin-top: 18px; }
+    .hero__cta .btn--ghost, .ticks { display: none; }
+    .panel--hero .eyebrow { letter-spacing: .08em; font-size: 10px; }
+  }
+  .scroll-hint { margin-top: 34px; font: 600 11px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--chalk-faint); }
+  .scroll-hint::after { content: " ↓"; display: inline-block; animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateY(5px); } }
+  @media (max-width: 900px) { .scroll-hint { display: none; } }
 
-  /* ── The aha: alpha, not return ──────────────────────────────────────── */
-  .versus {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 18px;
-    align-items: stretch;
-    margin-top: 38px;
-  }
-  @media (max-width: 760px) {
-    .versus { grid-template-columns: 1fr; gap: 12px; }
-  }
-  .tile {
-    background: var(--pitch-deep);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 22px 20px;
-  }
-  .tile__lbl {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--chalk-faint);
-  }
-  .tile__big {
+  .cap h2 {
     font-family: var(--display);
-    font-size: clamp(38px, 6vw, 54px);
-    line-height: 1;
-    margin-top: 10px;
-    font-variant-numeric: tabular-nums;
-  }
-  .tile__cap { font-size: 14px; color: var(--chalk-dim); margin-top: 8px; }
-  .versus__op {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--display);
-    font-size: 26px;
-    color: var(--chalk-faint);
-  }
-  .verdict {
-    margin-top: 18px;
-    background: var(--turf);
-    border: 1px solid var(--lime-deep);
-    border-radius: 6px;
-    padding: 20px 22px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 16px;
-  }
-  .verdict__n {
-    font-family: var(--display);
-    font-size: clamp(34px, 5vw, 46px);
-    line-height: 1;
-    color: var(--lime);
-    font-variant-numeric: tabular-nums;
-  }
-  .verdict__t { font-size: 16px; color: var(--chalk); max-width: 42em; }
-
-  /* ── Steps: a real sequence, so numbered ─────────────────────────────── */
-  .steps {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1px;
-    margin-top: 40px;
-    background: var(--line);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    overflow: hidden;
-  }
-  @media (max-width: 880px) { .steps { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 480px) { .steps { grid-template-columns: 1fr; } }
-  .step { background: var(--pitch); padding: 24px 20px 26px; }
-  .step__n {
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    color: var(--lime);
-  }
-  .step h3 {
-    font-family: var(--body);
-    font-size: 16.5px;
-    font-weight: 700;
-    margin-block: 9px 7px;
-  }
-  .step p { font-size: 14.5px; color: var(--chalk-dim); }
-
-  /* ── Two-up feature blocks ───────────────────────────────────────────── */
-  .duo {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 18px;
-    margin-top: 40px;
-  }
-  @media (max-width: 800px) { .duo { grid-template-columns: 1fr; } }
-  .card {
-    background: var(--pitch-deep);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 26px 24px 28px;
-  }
-  .card h3 {
-    font-family: var(--display);
-    font-size: 23px;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-    margin-block: 12px 10px;
-  }
-  .card p { color: var(--chalk-dim); font-size: 15px; }
-
-  /* A notification, rendered as one. */
-  .ping {
-    margin-top: 18px;
-    background: var(--turf);
-    border: 1px solid var(--line);
-    border-left: 2px solid var(--lime);
-    border-radius: var(--r);
-    padding: 12px 14px;
-  }
-  .ping__who {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--chalk-faint);
-  }
-  .ping__what { font-size: 14.5px; margin-top: 3px; }
-
-  .basket { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
-  .basket__r {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: var(--turf);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    padding: 9px 12px;
-    font-family: var(--mono);
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-  }
-  .basket__tick {
-    width: 14px; height: 14px; flex: none;
-    border-radius: 2px;
-    border: 1px solid var(--lime-deep);
-    background: var(--lime);
-    position: relative;
-  }
-  .basket__tick::after {
-    content: "";
-    position: absolute;
-    left: 3.5px; top: 1.5px;
-    width: 4px; height: 7px;
-    border: solid #0A1410;
-    border-width: 0 1.6px 1.6px 0;
-    transform: rotate(42deg);
-  }
-  .basket__tick--off { background: transparent; border-color: var(--chalk-faint); }
-  .basket__tick--off::after { display: none; }
-  .basket__sym { font-weight: 600; }
-  .basket__nm { color: var(--chalk-faint); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .basket__amt { color: var(--chalk-dim); }
-
-  /* ── Trust strip ─────────────────────────────────────────────────────── */
-  .trust {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 1px;
-    background: var(--line);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    overflow: hidden;
-    margin-top: 40px;
-  }
-  @media (max-width: 760px) { .trust { grid-template-columns: 1fr; } }
-  .trust__c { background: var(--pitch); padding: 24px 22px 26px; }
-  .trust__c h3 {
-    font-family: var(--body);
-    font-size: 16px;
-    font-weight: 700;
-    margin-block: 0 8px;
-  }
-  .trust__c p { font-size: 14.5px; color: var(--chalk-dim); }
-
-  /* ── Proof: real figures only ────────────────────────────────────────── */
-  .figs {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 18px;
-    margin-top: 38px;
-  }
-  @media (max-width: 880px) { .figs { grid-template-columns: repeat(2, 1fr); } }
-  .fig {
-    border-top: 2px solid var(--lime);
-    padding-top: 14px;
-  }
-  .fig__n {
-    font-family: var(--display);
-    font-size: clamp(30px, 4.4vw, 40px);
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .fig__l {
-    font-size: 13.5px;
-    color: var(--chalk-dim);
-    margin-top: 7px;
-  }
-
-  .built {
-    margin-top: 38px;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px 26px;
-  }
-  @media (max-width: 720px) { .built { grid-template-columns: 1fr; } }
-  .built li {
-    list-style: none;
-    display: flex;
-    gap: 10px;
-    font-size: 14.5px;
-    color: var(--chalk-dim);
-  }
-  .built li::before {
-    content: "";
-    width: 5px; height: 5px;
-    border-radius: 50%;
-    background: var(--lime);
-    flex: none;
-    margin-top: 8px;
-  }
-  .built { padding: 0; margin-inline: 0; }
-
-  .gaps {
-    margin-top: 30px;
-    border-left: 2px solid var(--chalk-faint);
-    padding: 2px 0 2px 16px;
-    font-size: 14.5px;
-    color: var(--chalk-faint);
-    max-width: 44em;
-  }
-
-  /* ── Close ───────────────────────────────────────────────────────────── */
-  .close { position: relative; overflow: hidden; border-top: 1px solid var(--line); }
-  .close__in {
-    position: relative;
-    z-index: 1;
-    padding-block: 84px 90px;
-    text-align: center;
-  }
-  @media (max-width: 720px) { .close__in { padding-block: 58px 64px; } }
-  .close h2 {
-    font-family: var(--display);
-    font-size: clamp(34px, 6.4vw, 66px);
+    font-size: clamp(30px, 4.6vw, 58px);
     line-height: 0.98;
     text-transform: uppercase;
-    margin-block: 16px 18px;
   }
-  .close p {
-    color: var(--chalk-dim);
-    font-size: 17.5px;
-    max-width: 30em;
+  .cap h2 em { font-style: normal; color: var(--lime); }
+  .cap p { margin-top: 12px; font-size: clamp(15px, 1.7vw, 18px); color: var(--chalk-dim); max-width: 26em; }
+  @media (max-width: 900px) { .cap p { margin-inline: auto; } }
+  /* The current line is lit; the others recede. Desktop only, where
+     several can be on screen at once. */
+  @media (min-width: 901px) {
+    .panel:not(.panel--hero) .cap { opacity: .25; transition: opacity .5s; }
+    .panel.on .cap { opacity: 1; }
+  }
+
+  /* ── The phone ───────────────────────────────────────────────────────── */
+  .phone {
+    position: relative;
+    width: var(--pw);
     margin-inline: auto;
+    padding: 12px;
+    border-radius: calc(var(--pw) * 0.12);
+    background: #050B08;
+    border: 1px solid #2a4a3a;
+    box-shadow: 0 50px 90px -30px rgba(0,0,0,.9), 0 0 0 6px rgba(184,255,60,.04), 0 0 80px -10px rgba(184,255,60,.18);
   }
+  .screen {
+    position: relative;
+    height: calc(var(--pw) * 2);
+    border-radius: calc(var(--pw) * 0.09);
+    overflow: hidden;
+    background: var(--pitch);
+    font-size: calc(var(--pw) / 25); /* scenes size in em, so they scale with the phone */
+  }
+  .scene {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    opacity: 0; visibility: hidden;
+    transform: translateY(4%) scale(.97);
+    transition: opacity .45s ease, transform .55s cubic-bezier(.2,.7,.2,1), visibility .45s;
+  }
+  .scene.on { opacity: 1; visibility: visible; transform: none; }
+  .s-head { display: flex; align-items: center; justify-content: space-between; padding: 1.4em 1.3em .7em; }
+  .s-title { font: 700 1.25em var(--body); }
+  .s-sub { font: 500 .95em var(--mono); color: var(--chalk-faint); }
+
+  /* Progress dots beside the phone. */
+  .dots-nav { position: absolute; top: 50%; right: -26px; transform: translateY(-50%); display: grid; gap: 8px; }
+  .dots-nav i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); transition: background .3s, transform .3s; }
+  .dots-nav i.on { background: var(--lime); transform: scale(1.4); }
+  @media (max-width: 900px) { .dots-nav { right: -16px; } }
+
+  /* Scene 0: the lineup drafting itself. */
+  .tabs { display: flex; gap: .5em; }
+  .tab {
+    appearance: none; border: 1px solid var(--line); background: transparent; color: var(--chalk-faint);
+    border-radius: 999px; padding: .3em .75em; font: 600 1.05em var(--mono); cursor: pointer;
+    transition: background-color .3s, border-color .3s;
+  }
+  .tab { display: inline-flex; align-items: center; }
+  .tab[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: var(--pitch); }
+  .pts { font: 600 1.25em var(--mono); color: var(--lime); font-variant-numeric: tabular-nums; }
+  .pts.bump { animation: bump .5s ease; }
+  @keyframes bump { 40% { transform: scale(1.15); text-shadow: 0 0 12px rgba(184,255,60,.7); } }
+  .board { position: relative; flex: 1; margin: .2em .9em .9em; border-radius: 1.3em; overflow: hidden; }
+  .board--football {
+    background:
+      linear-gradient(rgba(255,255,255,.14),rgba(255,255,255,.14)) 50% 50%/100% 1px no-repeat,
+      radial-gradient(circle at 50% 50%, transparent 17%, rgba(255,255,255,.14) 17.4%, transparent 18%),
+      repeating-linear-gradient(180deg, #153d29 0 12.5%, #123422 12.5% 25%);
+  }
+  .board--basketball {
+    background:
+      radial-gradient(ellipse 70% 40% at 50% 100%, transparent 98%, rgba(255,255,255,.2) 99%, transparent 100%),
+      radial-gradient(circle at 50% 10%, transparent 9%, rgba(255,255,255,.2) 9.6%, transparent 10.4%),
+      repeating-linear-gradient(90deg, #4a2f1b 0 9%, #42291a 9% 18%);
+  }
+  .board--amfootball {
+    background:
+      repeating-linear-gradient(180deg, transparent 0 calc(10% - 1px), rgba(255,255,255,.18) calc(10% - 1px) 10%),
+      linear-gradient(180deg, #2a3a6a 0 8%, #1d4a2c 8% 92%, #2a3a6a 92%);
+  }
+  .j {
+    position: absolute; left: var(--x); top: var(--y); width: 18%;
+    transform: translate(-50%, -50%); text-align: center;
+    animation: drop .55s cubic-bezier(.2,.9,.25,1.3) backwards; animation-delay: calc(var(--i) * 0.11s);
+  }
+  .board--basketball .j { width: 22%; }
+  @keyframes drop { from { opacity: 0; transform: translate(-50%, -20%) scale(.6); } }
+  .j svg { display: block; width: 100%; height: auto; fill: var(--c); filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+  .j__t { position: absolute; left: 0; right: 0; top: 34%; font: 700 .78em var(--mono); color: #0A1410; letter-spacing: -.02em; }
+  .j__p { display: inline-block; margin-top: 1px; padding: 0 .35em; border-radius: 3px; background: rgba(6,13,10,.75); font: 700 .68em var(--mono); color: var(--c); }
+  .j__a {
+    position: absolute; right: -14%; top: -12%; padding: .05em .35em; border-radius: .5em;
+    background: #0A1410; border: 1px solid var(--line); font: 600 .62em var(--mono); color: var(--lime);
+    animation: pop .4s backwards; animation-delay: calc(var(--i) * 0.11s + .6s);
+  }
+  .j__a.dn { color: var(--down); }
+  .j__a.flash { animation: flash .6s; }
+  @keyframes pop { from { opacity: 0; transform: scale(.4); } }
+  @keyframes flash { 30% { background: rgba(184,255,60,.25); } }
+  .s-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    margin: 0 .9em 1em; padding: .75em 1em; border-radius: 1em;
+    background: var(--turf); border: 1px solid var(--line); font: 500 .95em var(--mono); color: var(--chalk-dim);
+  }
+  .s-foot b { color: var(--lime); font-weight: 600; }
+
+  /* Scene 1: the wallet lining up what it holds. */
+  .addr { margin: 0 1.3em; padding: .5em .9em; border-radius: 999px; background: var(--turf); border: 1px solid var(--line); font: 600 .95em var(--mono); color: var(--chalk-dim); align-self: flex-start; }
+  .addr::before { content: "●"; color: var(--lime); margin-right: .5em; }
+  .hold { display: grid; gap: .6em; padding: 1.2em 1.3em; }
+  .hold__r {
+    display: flex; align-items: center; gap: .8em; padding: .8em .9em; border-radius: 1em;
+    background: var(--pitch-deep); border: 1px solid var(--line);
+  }
+  .scene.on .hold__r { animation: in-r .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i) * .15s + .2s); }
+  @keyframes in-r { from { opacity: 0; transform: translateX(30%); } }
+  .hold__r svg { width: 2.4em; flex: none; fill: var(--c); }
+  .hold__r b { font: 700 1.1em var(--mono); }
+  .hold__r small { display: block; font: 500 .85em var(--mono); color: var(--chalk-faint); }
+  .hold__r span:nth-of-type(1) { flex: 1; }
+  .ready { font: 700 .75em var(--mono); color: #0A1410; background: var(--lime); border-radius: 999px; padding: .2em .6em; }
+  .scene.on .ready { animation: pop .35s backwards; animation-delay: calc(var(--i) * .15s + .7s); }
+  .use { margin: auto 1.3em 1.4em; padding: .95em; border-radius: 1em; text-align: center; background: var(--lime); color: #0A1410; font: 700 1.1em var(--body); }
+  .scene.on .use { animation: pulse 1.8s 1.4s infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(184,255,60,.5); } 60% { box-shadow: 0 0 0 .8em rgba(184,255,60,0); } }
+
+  /* Scene 2: every position suits a kind of stock. */
+  .tiers { display: grid; gap: 1em; padding: .6em 1.3em 1.3em; flex: 1; align-content: center; }
+  .tier { display: flex; align-items: center; gap: 1em; padding: 1.5em 1.1em; border-radius: 1.2em; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 7%, var(--pitch-deep)); }
+  .scene.on .tier { animation: in-r .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i) * .18s + .15s); }
+  .tier svg { width: 4.4em; flex: none; fill: var(--c); animation: bob 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * .3s); }
+  @keyframes bob { 50% { transform: translateY(-.4em); } }
+  .tier b { display: block; font: 700 1.2em var(--body); color: var(--c); }
+  .tier small { display: block; font: 500 .9em var(--mono); color: var(--chalk-dim); margin-top: .15em; }
+  .tier em { display: block; font: 600 .82em var(--mono); color: var(--chalk-faint); font-style: normal; margin-top: .3em; }
+
+  /* Scene 3: a pick's line pulling ahead of the market's. */
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: .7em; padding: .4em 1.3em; }
+  .vs div { padding: .8em .9em; border-radius: 1em; background: var(--pitch-deep); border: 1px solid var(--line); }
+  .vs small { display: block; font: 600 .78em var(--mono); color: var(--chalk-faint); letter-spacing: .08em; text-transform: uppercase; }
+  .vs b { font-family: var(--display); font-size: 2.2em; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .vs .up { color: var(--lime); }
+  .chart { flex: 1; margin: .8em 1.3em 0; }
+  .chart svg { width: 100%; height: 100%; display: block; }
+  .chart .mkt { fill: none; stroke: var(--chalk-faint); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .chart .you { fill: none; stroke: var(--lime); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 400; vector-effect: non-scaling-stroke; }
+  .chart .gap { fill: url(#lead); }
+  .scene.on .chart .you { animation: draw 2s ease-out backwards; }
+  .scene.on .chart .gap { animation: show 2s ease-out backwards; }
+  @keyframes draw { from { stroke-dashoffset: 400; } }
+  @keyframes show { 0%, 45% { opacity: 0; } }
+  .award {
+    margin: .9em 1.3em 1.4em; padding: .9em 1em; border-radius: 1em; text-align: center;
+    background: rgba(184,255,60,.1); border: 1px solid var(--lime-deep);
+  }
+  .award b { font-family: var(--display); font-size: 2.6em; font-weight: 400; color: var(--lime); line-height: 1; text-shadow: 0 0 20px rgba(184,255,60,.35); }
+  .award small { display: block; font: 500 .9em var(--mono); color: var(--chalk-dim); margin-top: .2em; }
+
+  /* Scene 4: your league. */
+  .fixture { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; margin: .4em 1.3em; padding: 1.2em .6em; border-radius: 1.2em; background: var(--turf); border: 1px solid var(--line); }
+  .fixture b { display: block; font-family: var(--display); font-weight: 400; font-size: 2.8em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .fixture small { font: 500 .9em var(--mono); color: var(--chalk-dim); }
+  .fixture .lead { color: var(--lime); }
+  .live { font: 600 .8em var(--mono); color: var(--lime); letter-spacing: .12em; }
+  .live::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .4em; border-radius: 50%; background: var(--lime); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .table { display: grid; gap: .45em; padding: 1em 1.3em 1.4em; }
+  .table div { display: flex; align-items: center; gap: .8em; padding: .7em .9em; border-radius: .9em; background: var(--pitch-deep); border: 1px solid var(--line); font: 600 1em var(--mono); }
+  .scene.on .table div { animation: in-r .45s backwards; animation-delay: calc(var(--i) * .12s + .3s); }
+  .table div span:nth-child(2) { flex: 1; font-family: var(--body); }
+  .table i { font-style: normal; color: var(--chalk-faint); width: 1.2em; }
+  .table .me { border-color: var(--lime-deep); background: rgba(184,255,60,.08); }
+  .table .me i, .table .me b { color: var(--lime); }
+  .table .rise-up { color: var(--lime); font-size: .85em; }
+
+  /* ── Ticker tape ─────────────────────────────────────────────────────── */
+  .tape { border-block: 1px solid var(--line); background: var(--pitch-deep); overflow: hidden; }
+  .tape__track { display: flex; width: max-content; animation: tape 40s linear infinite; }
+  @keyframes tape { to { transform: translateX(-50%); } }
+  .tape span { display: flex; align-items: center; gap: 8px; padding: 13px 22px; font: 600 13px var(--mono); white-space: nowrap; }
+  .tape i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+  .tape small { font-weight: 500; color: var(--chalk-faint); font-size: 11px; }
+
+  /* ── Features ───────────────────────────────────────────────────────── */
+  .sec { padding-block: 96px; }
+  @media (max-width: 720px) { .sec { padding-block: 64px; } }
+  .sec__head { text-align: center; max-width: 40rem; margin-inline: auto; }
+  .sec h2 { font-family: var(--display); font-size: clamp(34px, 5.4vw, 60px); line-height: 0.98; text-transform: uppercase; margin-top: 12px; }
+  .sec h2 em { font-style: normal; color: var(--lime); }
+  .feats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 44px; max-width: 880px; margin-inline: auto; }
+  @media (max-width: 760px) { .feats { grid-template-columns: 1fr; max-width: 440px; } }
+  .feat { background: var(--pitch-deep); border: 1px solid var(--line); border-radius: 18px; padding: 22px; transition: border-color .3s, transform .3s; }
+  .feat:hover { border-color: var(--lime-deep); transform: translateY(-4px); }
+  .feat h3 { font-family: var(--display); font-size: 24px; text-transform: uppercase; margin: 18px 0 4px; }
+  .feat p { color: var(--chalk-dim); font-size: 15px; }
+  .mock { min-height: 128px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .bubble { align-self: flex-start; max-width: 88%; padding: 10px 13px; border-radius: 14px 14px 14px 4px; background: var(--turf); border: 1px solid var(--line); font-size: 13.5px; }
+  .bubble--me { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: rgba(184,255,60,.12); border-color: var(--lime-deep); }
+  .typing span { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: var(--chalk-dim); animation: dot 1s infinite; }
+  .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 50% { transform: translateY(-4px); opacity: .4; } }
+  .ping {
+    display: flex; gap: 10px; align-items: center;
+    padding: 11px 13px; border-radius: 12px; background: var(--turf); border: 1px solid var(--line); border-left: 3px solid var(--lime);
+    font-size: 13.5px; animation: slide 4s ease-in-out infinite;
+  }
+  .ping + .ping { animation-delay: 2s; opacity: .55; }
+  .ping small { display: block; font: 500 10.5px var(--mono); color: var(--chalk-faint); }
+  .ping .av { width: 28px; height: 28px; flex: none; border-radius: 50%; background: linear-gradient(135deg, #7FD8FF, #C9B4FF); }
+  @keyframes slide { 0% { transform: translateX(30px); opacity: 0; } 12%, 88% { transform: none; opacity: 1; } 100% { transform: translateX(-30px); opacity: 0; } }
+
+  .trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 36px; }
+  @media (max-width: 760px) { .trust { grid-template-columns: 1fr; } }
+  .trust div { display: flex; gap: 12px; align-items: center; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); font-weight: 600; font-size: 15px; }
+  .trust svg { flex: none; color: var(--lime); }
+
+  /* ── Close ──────────────────────────────────────────────────────────── */
+  .close { position: relative; overflow: hidden; border-top: 1px solid var(--line); text-align: center; }
+  .close__in { position: relative; z-index: 1; padding-block: 110px; }
+  @media (max-width: 720px) { .close__in { padding-block: 72px 96px; } }
+  .close h2 { font-family: var(--display); font-size: clamp(42px, 8vw, 96px); line-height: .92; text-transform: uppercase; }
+  .close h2 em { font-style: normal; color: var(--lime); }
   .close__cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; }
+  .btn--glow { box-shadow: 0 0 0 0 rgba(184,255,60,.5); animation: ring 2.4s infinite; }
+  @keyframes ring { 70% { box-shadow: 0 0 0 16px rgba(184,255,60,0); } 100% { box-shadow: 0 0 0 0 rgba(184,255,60,0); } }
 
-  .foot {
-    border-top: 1px solid var(--line);
-    padding-block: 26px 32px;
+  /* ── Sticky start bar, phones only, once the hero button is gone ──── */
+  .dock {
+    position: fixed; z-index: 5; left: 12px; right: 12px; top: 12px;
+    display: none; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 8px 8px 14px; border-radius: 14px;
+    background: rgba(10,20,16,.92); border: 1px solid var(--line); backdrop-filter: blur(10px);
+    transform: translateY(-150%); transition: transform .35s cubic-bezier(.2,.7,.2,1);
   }
-  .foot__in {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px 28px;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .foot__t {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    color: var(--chalk-faint);
-    letter-spacing: 0.03em;
-  }
-  .foot__l { display: flex; flex-wrap: wrap; gap: 20px; }
-  .foot__l a {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    letter-spacing: 0.03em;
-    color: var(--chalk-dim);
-    text-decoration: none;
-  }
-  .foot__l a:hover { color: var(--lime); }
-
-  .rs {
-    margin-top: 16px;
-    font-size: 12.5px;
-    color: var(--chalk-faint);
-    max-width: 58em;
-    line-height: 1.55;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    * { transition: none !important; animation: none !important; }
-  }
-</style>
+  .dock .brand { font-size: 17px; }
+  .dock.on { transform: none; }
+  @media (max-width: 900px) { .dock { display: flex; } }
+  </style>
 </head>
 <body>
-<header class="nav">
-  <div class="wrap nav__in">
-    <span class="brand"><img class="brand__logo" src="formation_logo.png" alt="Formation logo" width="28" height="28">Formation</span>
-    <nav class="nav__links">
-      <a href="#scoring">How it works</a>
-      <a href="#copy">Copy the best</a>
-      <a href="#built">It's live</a>
-      <a class="btn btn--go" href="https://github.com/ANTONINEUTRON/formation/releases/tag/stocklana">Get the app</a>
-    </nav>
-  </div>
-</header>
+<header data-site="header"></header>
 
-<section class="hero">
-  <div class="glow"></div>
-  <div class="wrap hero__in">
-    <div>
-      <h1>We make your<br>portfolio <em>interesting</em></h1>
-      <p class="hero__sub">
-        The stocks you already own become your team. Pick football, basketball
-        or American football, set your lineup, and see how you stack up against
-        the market
-      </p>
-      <div class="hero__cta">
-        <a class="btn btn--go btn--lg" href="https://github.com/ANTONINEUTRON/formation/releases/tag/stocklana">Get the app</a>
-        <a class="btn btn--ghost btn--lg" href="#scoring">See how it works</a>
+<!-- Shirt shapes, drawn once and reused. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="j-football" viewBox="0 0 40 40"><path d="M14 4 8 6.5 2 13l5 6 3.5-2.5V37h19V16.5L33 19l5-6-6-6.5L26 4q-6 5-12 0Z"/></symbol>
+    <symbol id="j-basketball" viewBox="0 0 40 40"><path d="M11.5 3h5q3.5 6 7 0h5q0 9 4.5 12v22h-27V15q5.5-3 5.5-12Z"/></symbol>
+    <symbol id="j-amfootball" viewBox="0 0 40 40"><path d="M13 5q7 5 14 0l9 3.5 3 10-7 1.5V37H8V20l-7-1.5 3-10Z"/></symbol>
+    <linearGradient id="lead" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#B8FF3C" stop-opacity=".4"/><stop offset="1" stop-color="#B8FF3C" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<section class="story hero" id="how">
+  <div class="glow glow--live"></div>
+  <div class="wrap story__in">
+
+    <div class="story__phone">
+      <div class="phone fade-up" aria-label="The Formation app">
+        <div class="screen">
+
+          <div class="scene on" data-scene="0">
+            <div class="s-head">
+              <div class="tabs" role="group" aria-label="Choose a sport">
+                <button class="tab" type="button" data-sport="football" aria-pressed="true" aria-label="Football"><span class="icon" aria-hidden="true">sports_soccer</span></button>
+                <button class="tab" type="button" data-sport="basketball" aria-pressed="false" aria-label="Basketball"><span class="icon" aria-hidden="true">sports_basketball</span></button>
+                <button class="tab" type="button" data-sport="amfootball" aria-pressed="false" aria-label="American football"><span class="icon" aria-hidden="true">sports_football</span></button>
+              </div>
+              <span class="pts" id="pts">287.4 pts</span>
+            </div>
+            <div class="board board--football" id="board"></div>
+            <div class="s-foot"><span>Banked today</span><b id="today">+12.6</b></div>
+          </div>
+
+          <div class="scene" data-scene="1" aria-hidden="true">
+            <div class="s-head"><span class="s-title">Your wallet</span><span class="s-sub">connected</span></div>
+            <span class="addr">7xKX…3mNq</span>
+            <div class="hold">
+              <div class="hold__r" style="--c:#7FD8FF;--i:0"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>AAPLx</b><small>$240.00</small></span><span class="ready">READY</span></div>
+              <div class="hold__r" style="--c:#C9B4FF;--i:1"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>MSFTx</b><small>$185.50</small></span><span class="ready">READY</span></div>
+              <div class="hold__r" style="--c:#FFB43C;--i:2"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>NVDAx</b><small>$96.20</small></span><span class="ready">READY</span></div>
+              <div class="hold__r" style="--c:#7FD8FF;--i:3"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>KOx</b><small>$62.10</small></span><span class="ready">READY</span></div>
+            </div>
+            <div class="use">Use what I hold</div>
+          </div>
+
+          <div class="scene" data-scene="2" aria-hidden="true">
+            <div class="s-head"><span class="s-title">Positions</span><span class="s-sub">by how it moves</span></div>
+            <div class="tiers">
+              <div class="tier" style="--c:#FFB43C;--i:0"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>Momentum</b><small>Big swings</small><em>FWD · TSLAx NVDAx</em></span></div>
+              <div class="tier" style="--c:#C9B4FF;--i:1"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>Balanced</b><small>Moves with the market</small><em>MID · MSFTx METAx</em></span></div>
+              <div class="tier" style="--c:#7FD8FF;--i:2"><svg viewBox="0 0 40 40"><use href="#j-football"/></svg><span><b>Blue chip</b><small>Calm and steady</small><em>DEF · GK · KOx JNJx</em></span></div>
+            </div>
+          </div>
+
+          <div class="scene" data-scene="3" aria-hidden="true">
+            <div class="s-head"><span class="s-title">Today</span><span class="s-sub">vs the S&amp;P 500</span></div>
+            <div class="vs">
+              <div><small>TSLAx</small><b class="up" id="v-you">+3.0%</b></div>
+              <div><small>S&amp;P 500</small><b id="v-mkt">+2.0%</b></div>
+            </div>
+            <div class="chart">
+              <svg viewBox="0 0 300 160" preserveAspectRatio="none">
+                <path class="gap" d="M0 140 C60 136 90 128 130 114 S220 50 300 22 L300 112 C240 110 200 120 150 118 S60 138 0 140Z"/>
+                <path class="mkt" d="M0 140 C60 138 110 130 150 118 S240 110 300 112"/>
+                <path class="you" pathLength="400" d="M0 140 C60 136 90 128 130 114 S220 50 300 22"/>
+              </svg>
+            </div>
+            <div class="award"><b id="v-pts">+10 pts</b><small id="v-why">1% ahead of the market</small></div>
+          </div>
+
+          <div class="scene" data-scene="4" aria-hidden="true">
+            <div class="s-head"><span class="s-title">Office league</span><span class="live">LIVE</span></div>
+            <div class="fixture">
+              <div><b class="lead" id="f-you">42.1</b><small>You</small></div>
+              <small>vs</small>
+              <div><b id="f-them">38.0</b><small>Ben</small></div>
+            </div>
+            <div class="table">
+              <div class="me" style="--i:0"><i>1</i><span>You</span><b>312.4</b><span class="rise-up">▲2</span></div>
+              <div style="--i:1"><i>2</i><span>marcusalpha</span><b>306.9</b></div>
+              <div style="--i:2"><i>3</i><span>Ben</span><b>291.2</b></div>
+              <div style="--i:3"><i>4</i><span>tola.eth</span><b>274.0</b></div>
+            </div>
+          </div>
+
+        </div>
+        <div class="dots-nav" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
       </div>
     </div>
 
-    <div class="sheet">
-      <div class="sheet__top">
-        <div class="switch" role="group" aria-label="Choose a sport">
-          <button class="switch__b" type="button" data-sport="football" aria-pressed="true">Football</button>
-          <button class="switch__b" type="button" data-sport="basketball" aria-pressed="false">Basketball</button>
-          <button class="switch__b" type="button" data-sport="amfootball" aria-pressed="false">Am. Football</button>
-        </div>
-        <span class="sheet__pts" id="pts">287.4 pts</span>
-      </div>
-
-      <div class="pitch">
-        <div class="forms">
-          <div class="form is-on" data-sport="football" aria-label="Football, 4-4-2">
-          <div class="row">
-            <div class="slot slot--mo">
-              <div class="slot__pos">FWD</div>
-              <div class="slot__tkr">TSLAx</div>
-              <div class="slot__d up">+2.1α</div>
-            </div>
-            <div class="slot slot--mo slot--c">
-              <div class="slot__pos">FWD</div>
-              <div class="slot__tkr">GMEx</div>
-              <div class="slot__d up">+4.8α</div>
-            </div>
+    <div class="story__steps">
+      <div class="panel panel--hero on" data-scene="0">
+        <div class="cap">
+          <p class="eyebrow fade-up">Fantasy sports × tokenized stocks</p>
+          <h1>
+            <span class="rise">Turn</span> <span class="rise">your</span> <span class="rise">stocks</span>
+            <span class="rise">into</span> <span class="rise">a</span> <em class="rise">fantasy team</em>
+          </h1>
+          <p class="hero__sub fade-up">Score when your picks beat the market.</p>
+          <div class="hero__cta fade-up" id="hero-cta">
+            <a class="btn btn--go btn--lg btn--glow" data-link="apk" data-pick>Build my team</a>
+            <a class="btn btn--ghost btn--lg" data-link="guide">Read the rules</a>
           </div>
-          <div class="row">
-            <div class="slot slot--ba">
-              <div class="slot__pos">MID</div>
-              <div class="slot__tkr">JPMx</div>
-              <div class="slot__d up">+0.6α</div>
-            </div>
-            <div class="slot slot--ba">
-              <div class="slot__pos">MID</div>
-              <div class="slot__tkr">Vx</div>
-              <div class="slot__d flat">0.0α</div>
-            </div>
-            <div class="slot slot--ba">
-              <div class="slot__pos">MID</div>
-              <div class="slot__tkr">ORCLx</div>
-              <div class="slot__d up">+1.9α</div>
-            </div>
-            <div class="slot slot--ba">
-              <div class="slot__pos">MID</div>
-              <div class="slot__tkr">LLYx</div>
-              <div class="slot__d dn">−0.8α</div>
-            </div>
-          </div>
-          <div class="row">
-            <div class="slot slot--st">
-              <div class="slot__pos">DEF</div>
-              <div class="slot__tkr">KOx</div>
-              <div class="slot__d up">+0.3α</div>
-            </div>
-            <div class="slot slot--st">
-              <div class="slot__pos">DEF</div>
-              <div class="slot__tkr">MCDx</div>
-              <div class="slot__d up">+0.9α</div>
-            </div>
-            <div class="slot slot--st">
-              <div class="slot__pos">DEF</div>
-              <div class="slot__tkr">WMTx</div>
-              <div class="slot__d flat">0.0α</div>
-            </div>
-            <div class="slot slot--st">
-              <div class="slot__pos">DEF</div>
-              <div class="slot__tkr">XOMx</div>
-              <div class="slot__d dn">−1.2α</div>
-            </div>
-          </div>
-          <div class="row" style="padding-inline:33%">
-            <div class="slot slot--bc">
-              <div class="slot__pos">GK</div>
-              <div class="slot__tkr">AAPLx</div>
-              <div class="slot__d up">+0.4α</div>
-            </div>
-          </div>
-          </div>
-          <div class="form" data-sport="basketball" aria-label="Basketball, five slots">
-          <div class="row" style="padding-inline:14%">
-            <div class="slot slot--gr">
-              <div class="slot__pos">PG</div>
-              <div class="slot__tkr">NVDAx</div>
-              <div class="slot__d up">+3.4α</div>
-            </div>
-            <div class="slot slot--gr slot--c">
-              <div class="slot__pos">SG</div>
-              <div class="slot__tkr">METAx</div>
-              <div class="slot__d up">+1.1α</div>
-            </div>
-          </div>
-          <div class="row" style="padding-inline:14%">
-            <div class="slot slot--ba">
-              <div class="slot__pos">SF</div>
-              <div class="slot__tkr">JPMx</div>
-              <div class="slot__d up">+0.6α</div>
-            </div>
-            <div class="slot slot--ba">
-              <div class="slot__pos">PF</div>
-              <div class="slot__tkr">ORCLx</div>
-              <div class="slot__d up">+1.9α</div>
-            </div>
-          </div>
-          <div class="row" style="padding-inline:33%">
-            <div class="slot slot--bc">
-              <div class="slot__pos">C</div>
-              <div class="slot__tkr">AAPLx</div>
-              <div class="slot__d up">+0.4α</div>
-            </div>
-          </div>
-          </div>
-          <div class="form" data-sport="amfootball" aria-label="American Football, nine slots">
-          <div class="row">
-            <div class="slot slot--mo">
-              <div class="slot__pos">WR</div>
-              <div class="slot__tkr">TSLAx</div>
-              <div class="slot__d up">+2.1α</div>
-            </div>
-            <div class="slot slot--gr">
-              <div class="slot__pos">WR</div>
-              <div class="slot__tkr">AMDx</div>
-              <div class="slot__d dn">−0.5α</div>
-            </div>
-            <div class="slot slot--mo">
-              <div class="slot__pos">WR</div>
-              <div class="slot__tkr">COINx</div>
-              <div class="slot__d up">+3.8α</div>
-            </div>
-          </div>
-          <div class="row">
-            <div class="slot slot--st">
-              <div class="slot__pos">TE</div>
-              <div class="slot__tkr">KOx</div>
-              <div class="slot__d up">+0.3α</div>
-            </div>
-            <div class="slot slot--gr">
-              <div class="slot__pos">RB</div>
-              <div class="slot__tkr">AVGOx</div>
-              <div class="slot__d up">+1.4α</div>
-            </div>
-            <div class="slot slot--ba">
-              <div class="slot__pos">RB</div>
-              <div class="slot__tkr">LLYx</div>
-              <div class="slot__d dn">−0.8α</div>
-            </div>
-          </div>
-          <div class="row" style="padding-inline:33%">
-            <div class="slot slot--bc">
-              <div class="slot__pos">QB</div>
-              <div class="slot__tkr">MSFTx</div>
-              <div class="slot__d up">+0.7α</div>
-            </div>
-          </div>
-          <div class="row" style="padding-inline:22%">
-            <div class="slot slot--fx">
-              <div class="slot__pos">FLEX</div>
-              <div class="slot__tkr">GLDx</div>
-              <div class="slot__d up">+1.6α</div>
-            </div>
-            <div class="slot slot--st">
-              <div class="slot__pos">K</div>
-              <div class="slot__tkr">PGx</div>
-              <div class="slot__d up">+0.1α</div>
-            </div>
-          </div>
-          </div>
+          <ul class="ticks fade-up">
+            <li>No entry fee</li>
+            <li>Stocks stay in your wallet</li>
+            <li>Seeker &amp; web</li>
+          </ul>
+          <p class="scroll-hint fade-up">Scroll</p>
         </div>
       </div>
 
-      <div class="sheet__foot">
-        <span class="sheet__label" style="width:100%">Each position suits one kind of stock</span>
-        <span class="key key--bc"><i></i>Blue chip</span>
-        <span class="key key--st"><i></i>Stable</span>
-        <span class="key key--ba"><i></i>Balanced</span>
-        <span class="key key--gr"><i></i>Growth</span>
-        <span class="key key--mo"><i></i>Momentum</span>
+      <div class="panel" data-scene="1">
+        <div class="cap">
+          <h2>Your wallet is <em>your squad</em></h2>
+          <p>Connect it and the stocks you hold line up for you. None yet? Buy your first in the app.</p>
+        </div>
+      </div>
+
+      <div class="panel" data-scene="2">
+        <div class="cap">
+          <h2>Every stock <em>has a position</em></h2>
+          <p>Steady blue chips at the back. Momentum names up front.</p>
+        </div>
+      </div>
+
+      <div class="panel" data-scene="3">
+        <div class="cap">
+          <h2>Beat the market, <em>don't ride it</em></h2>
+          <p>Up 3% when the S&amp;P is up 2%? That's 10 points. Everyone up together? Nobody scores.</p>
+        </div>
+      </div>
+
+      <div class="panel" data-scene="4">
+        <div class="cap">
+          <h2>Then beat <em>your friends</em></h2>
+          <p>Weekly head-to-heads and a table that resets every season.</p>
+        </div>
       </div>
     </div>
+
   </div>
 </section>
 
-<section class="sec" id="scoring">
+<div class="tape" aria-hidden="true"><div class="tape__track" id="tape"></div></div>
+
+<section class="sec" id="features">
   <div class="wrap">
-    <div class="sec__head">
-      <p class="eyebrow">How you score</p>
-      <h2>Beat the market,<br>don't just ride it</h2>
-      <p class="sec__lede">
-        Your picks earn points when they do better than the market as a whole
-        (we compare against the S&amp;P 500). So when everything rises together,
-        nobody gets a free ride.
-      </p>
+    <div class="sec__head" data-reveal>
+      <p class="eyebrow">More than a lineup</p>
+      <h2>Help on <em>the touchline</em></h2>
     </div>
 
-    <div class="versus">
-      <div class="tile">
-        <p class="tile__lbl">Your pick</p>
-        <p class="tile__big up">+2.0%</p>
-        <p class="tile__cap">A good day.</p>
-      </div>
-      <div class="versus__op">vs</div>
-      <div class="tile">
-        <p class="tile__lbl">The market</p>
-        <p class="tile__big">+2.0%</p>
-        <p class="tile__cap">Everything rose together.</p>
-      </div>
-    </div>
-
-    <div class="verdict">
-      <span class="verdict__n">0</span>
-      <span class="verdict__t">
-        points. You didn't pick a winner — you rode the wave. That's what keeps
-        this a game of skill, even on a day when the whole market is soaring.
-      </span>
-    </div>
-
-    <div class="steps">
-      <div class="step">
-        <p class="step__n">01</p>
-        <h3>Connect your wallet</h3>
-        <p>Your stocks show up on their own. We only look — we never hold them.</p>
-      </div>
-      <div class="step">
-        <p class="step__n">02</p>
-        <h3>Set your lineup</h3>
-        <p>Each position suits a different kind of stock — steady names in defence, bolder ones up front.</p>
-      </div>
-      <div class="step">
-        <p class="step__n">03</p>
-        <h3>Add what's missing</h3>
-        <p>Buy it without leaving the app. It goes straight to your wallet, not ours.</p>
-      </div>
-      <div class="step">
-        <p class="step__n">04</p>
-        <h3>Watch it play</h3>
-        <p>Your score moves as prices do, day and night. Check in whenever you like.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="copy">
-  <div class="wrap">
-    <div class="sec__head">
-      <p class="eyebrow">Learn from the best</p>
-      <h2>Beat them, or just<br>copy their homework</h2>
-      <p class="sec__lede">
-        Every manager's lineup is public, so you can see what the top players
-        actually hold — and borrow it.
-      </p>
-    </div>
-
-    <div class="duo">
-      <div class="card">
-        <p class="eyebrow eyebrow--dim">Follow</p>
-        <h3>Never miss a move</h3>
-        <p>
-          Follow a manager and get a nudge the moment they change their lineup.
-        </p>
-        <div class="ping">
-          <p class="ping__who">marcusalpha · 2 min ago</p>
-          <p class="ping__what">Subbed <strong>TSLAx</strong> off, <strong>PLTRx</strong> on.</p>
+    <div class="feats">
+      <div class="feat" data-reveal>
+        <div class="mock" aria-hidden="true">
+          <div class="bubble bubble--me">Why am I losing points?</div>
+          <div class="bubble" id="coach"><span class="typing"><span></span><span></span><span></span></span></div>
         </div>
+        <h3>Assistant Manager</h3>
+        <p>A coach in your pocket. It advises, you decide.</p>
       </div>
 
-      <div class="card">
-        <p class="eyebrow eyebrow--dim">Copy their lineup</p>
-        <h3>Their picks, your budget</h3>
-        <p>
-          See everything they hold, untick what you don't fancy, set one budget
-          and buy the rest. You copy their picks — not their bank balance.
-        </p>
-        <div class="basket">
-          <div class="basket__r">
-            <span class="basket__tick"></span>
-            <span class="basket__sym">NVDAx</span>
-            <span class="basket__nm">NVIDIA</span>
-            <span class="basket__amt">$25.00</span>
-          </div>
-          <div class="basket__r">
-            <span class="basket__tick"></span>
-            <span class="basket__sym">GLDx</span>
-            <span class="basket__nm">Gold</span>
-            <span class="basket__amt">$25.00</span>
-          </div>
-          <div class="basket__r">
-            <span class="basket__tick basket__tick--off"></span>
-            <span class="basket__sym" style="color:var(--chalk-faint)">GMEx</span>
-            <span class="basket__nm">Gamestop</span>
-            <span class="basket__amt" style="color:var(--chalk-faint)">—</span>
-          </div>
-          <div class="basket__r">
-            <span class="basket__tick"></span>
-            <span class="basket__sym">MSTRx</span>
-            <span class="basket__nm">MicroStrategy</span>
-            <span class="basket__amt">$25.00</span>
-          </div>
+      <div class="feat" data-reveal="2">
+        <div class="mock" aria-hidden="true">
+          <div class="ping"><span class="av"></span><span><small>marcusalpha · just now</small>Subbed <b>PLTRx</b> on</span></div>
+          <div class="ping"><span class="av" style="background:linear-gradient(135deg,#FFB43C,#B8FF3C)"></span><span><small>top10 · 2m</small>Captained <b>NVDAx</b></span></div>
         </div>
+        <h3>Copy the best</h3>
+        <p>Follow top managers. Copy their picks on your budget.</p>
       </div>
     </div>
 
-    <div class="trust">
-      <div class="trust__c">
-        <h3>You approve every trade</h3>
-        <p>Every purchase is signed by you, in your own wallet. We never touch your money.</p>
+    <div class="trust" data-reveal>
+      <div>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h2M3 10h18"/></svg>
+        Your stocks stay in your wallet
       </div>
-      <div class="trust__c">
-        <h3>Winning earns bragging rights</h3>
-        <p>No prize pool and nothing staked. You simply keep what you own.</p>
+      <div>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        You sign every trade
       </div>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="built">
-  <div class="wrap">
-    <div class="sec__head">
-      <p class="eyebrow">Ready to play</p>
-      <h2>It's live</h2>
-      <p class="sec__lede">
-        Real prices, real wallets, real purchases. Not a mockup with a waitlist.
-      </p>
-    </div>
-
-    <div class="figs">
-      <div class="fig">
-        <p class="fig__n">100</p>
-        <p class="fig__l">Stocks to build your team from, always up to date</p>
-      </div>
-      <div class="fig">
-        <p class="fig__n">24/7</p>
-        <p class="fig__l">Always on — your team plays through nights and weekends</p>
-      </div>
-      <div class="fig">
-        <p class="fig__n">3</p>
-        <p class="fig__l">Sports to play: football, basketball and American football</p>
-      </div>
-      <div class="fig">
-        <p class="fig__n">0</p>
-        <p class="fig__l">Money we ever hold — your stocks stay in your wallet</p>
+      <div>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg>
+        No entry fee. Play for glory.
       </div>
     </div>
   </div>
 </section>
 
 <section class="close">
-  <div class="glow"></div>
-  <div class="wrap close__in">
-    <p class="eyebrow">Ready when you are</p>
-    <h2>Make your portfolio<br>worth watching</h2>
-    <p>
-      You've already picked the stocks. Now give them something to play for.
-    </p>
+  <div class="glow glow--live"></div>
+  <div class="wrap close__in" data-reveal>
+    <h2>Your squad<br>is <em>waiting</em></h2>
     <div class="close__cta">
-      <a class="btn btn--go btn--lg" href="https://github.com/ANTONINEUTRON/formation/releases/tag/stocklana">Get the app</a>
-      <a class="btn btn--ghost btn--lg" href="#scoring">See how it works</a>
+      <a class="btn btn--go btn--lg btn--glow" data-link="apk" data-pick>Build my team</a>
+      <a class="btn btn--ghost btn--lg" data-link="guide">Read the rules</a>
     </div>
   </div>
 </section>
 
-<footer class="foot">
-  <div class="wrap">
-    <div class="foot__in">
-      <span class="foot__t">Formation · We make your portfolio interesting</span>
-      <nav class="foot__l">
-        <a href="https://github.com/ANTONINEUTRON/formation/releases/tag/stocklana">Get the app</a>
-        <a href="#scoring">How it works</a>
-      </nav>
-    </div>
-    <p class="rs">
-      Formation works with tokenized US stocks and ETFs (xStocks) held in your
-      Solana wallet. Formation is a game of skill. There is no prize pool, no entry fee and no
-      pooled funds; winnings are standing on a leaderboard, not money. Formation is not a broker, dealer
-      or investment adviser, takes no custody of assets, and does not trade on
-      anyone's behalf. Nothing here is investment advice, and the value of any
-      holding can fall.
-    </p>
-  </div>
-</footer>
+<div class="dock" id="dock">
+  <span class="brand"><img class="brand__logo" src="/formation_logo.png" alt="" width="24" height="24">Formation</span>
+  <a class="btn btn--go" data-link="apk" data-pick>Build my team</a>
+</div>
+
+<footer data-site="footer"></footer>
+
+<script src="/assets/site.js"></script>
+
 <script>
-  (function () {
-    var sheet = document.querySelector('.sheet');
-    var forms = Array.prototype.slice.call(document.querySelectorAll('.form'));
-    var btns  = Array.prototype.slice.call(document.querySelectorAll('.switch__b'));
-    var pts   = document.getElementById('pts');
-    if (!sheet || forms.length === 0) return;
+(function () {
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  var hasIO = 'IntersectionObserver' in window;
 
-    // Each sport banks its own total, so the header follows the formation.
-    var TOTALS = { football: '287.4 pts', basketball: '152.0 pts', amfootball: '96.2 pts' };
-    var order = forms.map(function (f) { return f.dataset.sport; });
-    var at = 0;
-    var timer = null;
-
-    function show(sport) {
-      at = Math.max(0, order.indexOf(sport));
-      forms.forEach(function (f) { f.classList.toggle('is-on', f.dataset.sport === sport); });
-      btns.forEach(function (b) {
-        b.setAttribute('aria-pressed', String(b.dataset.sport === sport));
+  // ── Reveal on scroll, and the start bar once the hero button is gone ──
+  var reveal = all('[data-reveal]');
+  if (hasIO) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
       });
-      if (pts && TOTALS[sport]) pts.textContent = TOTALS[sport];
-    }
+    }, { threshold: 0.18 });
+    reveal.forEach(function (el) { io.observe(el); });
 
-    function advance() { show(order[(at + 1) % order.length]); }
+    var dock = $('dock');
+    new IntersectionObserver(function (entries) {
+      dock.classList.toggle('on', !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0);
+    }).observe($('hero-cta'));
+  } else {
+    document.documentElement.classList.add('no-io');
+    reveal.forEach(function (el) { el.classList.add('in'); });
+  }
 
-    function stop() {
-      if (timer) { clearInterval(timer); timer = null; }
-    }
-
-    // Choosing a sport is a deliberate act, so it ends the carousel for good
-    // rather than yanking the view away a few seconds later.
-    btns.forEach(function (b) {
-      b.addEventListener('click', function () { stop(); show(b.dataset.sport); });
+  // ── The story: whichever line crosses a band near the top of the
+  //    screen picks the phone's screen ─────────────────────────────────
+  var scenes = all('.scene'), panels = all('.panel'), dots = all('.dots-nav i');
+  var current = 0;
+  function setScene(n) {
+    if (n === current) return;
+    current = n;
+    scenes.forEach(function (s) {
+      var on = Number(s.dataset.scene) === n;
+      s.classList.toggle('on', on);
+      s.setAttribute('aria-hidden', String(!on));
     });
+    panels.forEach(function (p) { p.classList.toggle('on', Number(p.dataset.scene) === n); });
+    dots.forEach(function (d, i) { d.classList.toggle('on', i === n); });
+    if (n === 3) playScore();
+    if (n === 0) startCycle(); else stopCycle();
+  }
+  // The line whose panel spans the reading position (30% down) is current.
+  // Five rectangle reads per scroll is cheap enough to do on every event.
+  function pick() {
+    var line = window.innerHeight * 0.3;
+    for (var i = panels.length - 1; i >= 0; i--) {
+      if (panels[i].getBoundingClientRect().top <= line) { setScene(Number(panels[i].dataset.scene)); return; }
+    }
+    setScene(0);
+  }
+  window.addEventListener('scroll', pick, { passive: true });
+  window.addEventListener('resize', pick);
 
-    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (still && still.matches) return;   // football stays; the buttons still work
+  // ── Scene 0: each sport's lineup drafting itself ─────────────────────
+  var BC = '#7FD8FF', BAL = '#C9B4FF', MOM = '#FFB43C', ANY = '#EDF2EC';
+  var TEAMS = {
+    football: { pts: 287.4, slots: [
+      ['GK','BRK.B',BC,50,88],
+      ['DEF','KO',BC,14,67],['DEF','JNJ',BC,38,69],['DEF','PG',BC,62,69],['DEF','WMT',BC,86,67],
+      ['MID','MSFT',BAL,14,42],['MID','AMZN',BAL,38,40],['MID','META',BAL,62,40],['MID','GOOGL',BAL,86,42],
+      ['FWD','TSLA',MOM,35,15],['FWD','NVDA',MOM,65,15]] },
+    basketball: { pts: 152.0, slots: [
+      ['PG','NVDA',MOM,50,80],['SG','TSLA',MOM,20,60],['SF','MSFT',BAL,80,60],
+      ['PF','META',BAL,30,30],['C','AAPL',BC,70,30]] },
+    amfootball: { pts: 96.2, slots: [
+      ['K','PG',BC,50,9],['WR','PLTR',MOM,26,22],['TE','KO',BC,74,22],
+      ['WR','TSLA',MOM,11,42],['FLEX','META',ANY,50,42],['WR','NVDA',MOM,89,42],
+      ['QB','MSFT',BAL,50,64],['RB','AMZN',BAL,36,84],['RB','GOOGL',BAL,64,84]] },
+  };
+  var ORDER = ['football', 'basketball', 'amfootball'];
+  var board = $('board'), pts = $('pts'), today = $('today');
+  var tabs = all('.tab');
+  var at = 0, total = TEAMS.football.pts, banked = 12.6, cycle = null, picked = false;
 
-    function start() { stop(); timer = setInterval(advance, 3800); }
-    start();
+  function alpha() {
+    var a = Math.random() * 4.2 - 0.9;
+    return { v: a, t: (a >= 0 ? '+' : '−') + Math.abs(a).toFixed(1) + 'α' };
+  }
+  function show(sport) {
+    at = ORDER.indexOf(sport);
+    var team = TEAMS[sport];
+    board.className = 'board board--' + sport;
+    board.innerHTML = team.slots.map(function (s, i) {
+      var a = alpha();
+      return '<div class="j" style="--x:' + s[3] + '%;--y:' + s[4] + '%;--c:' + s[2] + ';--i:' + i + '">' +
+        '<svg viewBox="0 0 40 40"><use href="#j-' + sport + '"/></svg>' +
+        '<span class="j__t">' + s[1] + '</span><span class="j__p">' + s[0] + '</span>' +
+        '<span class="j__a' + (a.v < 0 ? ' dn' : '') + '">' + a.t + '</span></div>';
+    }).join('');
+    tabs.forEach(function (t) { t.setAttribute('aria-pressed', String(t.dataset.sport === sport)); });
+    total = team.pts;
+    pts.textContent = total.toFixed(1) + ' pts';
+  }
+  function tick() {
+    var shirts = board.querySelectorAll('.j__a');
+    if (!shirts.length || current !== 0) return;
+    var el = shirts[Math.floor(Math.random() * shirts.length)], a = alpha();
+    el.textContent = a.t;
+    el.classList.toggle('dn', a.v < 0);
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    var gain = Math.max(0, a.v) * 0.8;
+    if (gain > 0) {
+      total += gain; banked += gain;
+      pts.textContent = total.toFixed(1) + ' pts';
+      today.textContent = '+' + banked.toFixed(1);
+      pts.classList.remove('bump'); void pts.offsetWidth; pts.classList.add('bump');
+    }
+  }
+  function startCycle() {
+    stopCycle();
+    if (still || picked) return;
+    cycle = setInterval(function () { show(ORDER[(at + 1) % ORDER.length]); }, 5200);
+  }
+  function stopCycle() { if (cycle) { clearInterval(cycle); cycle = null; } }
+  // Choosing a sport is deliberate: it stops the carousel.
+  tabs.forEach(function (t) { t.addEventListener('click', function () { picked = true; stopCycle(); show(t.dataset.sport); }); });
+  show('football');
+  startCycle();
+  if (!still) setInterval(function () { if (!document.hidden) tick(); }, 1300);
 
-    // Don't rotate under someone who is reading or hovering the sheet.
-    sheet.addEventListener('mouseenter', stop);
-    sheet.addEventListener('mouseleave', function () { if (!timer) start(); });
-    sheet.addEventListener('focusin', stop);
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { stop(); } else if (!timer) { start(); }
-    });
-  })();
+  // ── Count a number from one value to another ──────────────────────────
+  function count(el, from, to, fmt, ms) {
+    if (still) { el.textContent = fmt(to); return; }
+    var t0 = null;
+    function step(t) {
+      if (!t0) t0 = t;
+      var p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(from + (to - from) * e);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  // ── Scene 3: the points count up each time it comes on ─────────────────
+  function playScore() {
+    count($('v-you'), 0, 3, function (v) { return '+' + v.toFixed(1) + '%'; }, 1400);
+    count($('v-mkt'), 0, 2, function (v) { return '+' + v.toFixed(1) + '%'; }, 1400);
+    count($('v-pts'), 0, 10, function (v) { return '+' + Math.round(v) + ' pts'; }, 1800);
+  }
+
+  // ── Scene 4: a live head-to-head ──────────────────────────────────────
+  var you = 42.1, them = 38.0;
+  if (!still) setInterval(function () {
+    if (document.hidden || current !== 4) return;
+    var dy = Math.random() * 1.6, dt = Math.random() * 1.4;
+    count($('f-you'), you, you + dy, function (v) { return v.toFixed(1); }, 700);
+    count($('f-them'), them, them + dt, function (v) { return v.toFixed(1); }, 700);
+    you += dy; them += dt;
+    if (you > 70) { you = 42.1; them = 38.0; }
+  }, 1800);
+
+  // ── Ticker tape of players ────────────────────────────────────────────
+  var TAPE = [['AAPLx','Blue chip',BC],['NVDAx','Momentum',MOM],['MSFTx','Balanced',BAL],['KOx','Blue chip',BC],
+    ['TSLAx','Momentum',MOM],['METAx','Balanced',BAL],['BRK.Bx','Blue chip',BC],['PLTRx','Momentum',MOM],
+    ['AMZNx','Balanced',BAL],['JNJx','Blue chip',BC],['COINx','Momentum',MOM],['GOOGLx','Balanced',BAL]];
+  var row = TAPE.map(function (t) { return '<span style="--c:' + t[2] + '"><i></i>' + t[0] + ' <small>' + t[1] + '</small></span>'; }).join('');
+  $('tape').innerHTML = row + row; // twice, so the loop is seamless
+
+  // ── The coach types, then answers ─────────────────────────────────────
+  var coach = $('coach');
+  var REPLIES = [
+    '<b>XOMx</b> trailed the market 4 days running. <b>PGx</b> fits that slot.',
+    'Your captain <b>TSLAx</b> is 2% behind today. Try <b>NVDAx</b>.',
+  ];
+  var r = 0;
+  function answer() {
+    coach.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+    setTimeout(function () { coach.innerHTML = REPLIES[r++ % REPLIES.length]; }, still ? 0 : 1400);
+  }
+  answer();
+  if (!still) setInterval(function () { if (!document.hidden) answer(); }, 5600);
+})();
 </script>
 </body>
 </html>

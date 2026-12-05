@@ -1,5 +1,5 @@
 import { parseFormation, remapFormation } from './formation.js';
-import { footballShape, rosterShape } from './sport.js';
+import { footballShape, rosterShape, slotAccepts, slotTierLabel } from './sport.js';
 
 describe('parseFormation', () => {
   it('accepts every valid formation', () => {
@@ -24,7 +24,19 @@ describe('footballShape', () => {
       'GK', 'DEF', 'DEF', 'DEF', 'MID', 'MID', 'MID', 'MID', 'MID', 'FWD', 'FWD',
     ]);
     expect(shape[0].tier).toBe('blue_chip');
+    expect(shape[1].tier).toBe('blue_chip');
     expect(shape.at(-1)!.tier).toBe('momentum');
+  });
+
+  it('gives each line its own tier', () => {
+    const shape = footballShape('4-4-2');
+    const mid = shape[5];
+    expect(mid.label).toBe('MID');
+    expect(slotAccepts(mid, 'balanced')).toBe(true);
+    expect(slotAccepts(mid, 'momentum')).toBe(false);
+    expect(slotTierLabel(mid)).toBe('balanced');
+    expect(slotAccepts(shape[9], 'momentum')).toBe(true);
+    expect(slotAccepts(shape[9], 'blue_chip')).toBe(false);
   });
 
   it('is the shape rosterShape returns for football', () => {

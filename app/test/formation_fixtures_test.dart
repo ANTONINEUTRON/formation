@@ -65,6 +65,26 @@ void main() {
       expect(footballRoles('4-4-2').where((r) => r == 'MID'), hasLength(4));
     });
 
+    test('each football line takes its own tier', () {
+      final shape = footballShape('4-4-2');
+      final blueChip = xStockFixtures.firstWhere((s) => s.tier == RiskTier.blueChip);
+      final balanced = xStockFixtures.firstWhere((s) => s.tier == RiskTier.balanced);
+      final momentum = xStockFixtures.firstWhere((s) => s.tier == RiskTier.momentum);
+      expect(shape[0].accepts(blueChip), isTrue); // GK
+      expect(shape[1].accepts(blueChip), isTrue); // DEF
+      expect(shape[5].accepts(balanced), isTrue);
+      expect(shape[5].accepts(momentum), isFalse);
+      expect(shape[5].tierLabel, 'Balanced');
+      expect(shape[9].accepts(momentum), isTrue);
+    });
+
+    test('reads tier names an older server may still send', () {
+      expect(RiskTier.fromApi('blue_chip'), RiskTier.blueChip);
+      expect(RiskTier.fromApi('stable'), RiskTier.blueChip);
+      expect(RiskTier.fromApi('growth'), RiskTier.momentum);
+      expect(RiskTier.fromApi('momentum'), RiskTier.momentum);
+    });
+
     test('preview keeps picks in role order and reports the drops', () {
       // 4-4-2: 0 GK, 1-4 DEF, 5-8 MID, 9-10 FWD
       final picks = {
@@ -114,6 +134,16 @@ void main() {
       expect(board.where((e) => e.isCurrentUser), hasLength(1));
     });
 
+    test('one held stock is enough to be entered', () async {
+      final repo = FixtureRepository(walletAddress: _wallet);
+      final nvda = xStockFixtures.firstWhere((s) => s.symbol == 'NVDAx');
+      final roster = await repo.fillSlot(SportMode.basketball, 0, nvda);
+
+      expect(roster.isComplete, isFalse);
+      expect(roster.holdsAny, isTrue);
+      expect(roster.session?.entered, isTrue);
+    });
+
     test('rejects an unheld or ineligible stock', () async {
       final repo = FixtureRepository(walletAddress: _wallet);
       final unheld = xStockFixtures.firstWhere((s) => s.symbol == 'AMDx');
@@ -134,24 +164,28 @@ void main() {
       expect(roster.slots.first.balance, closeTo(quote.estimatedShares, 1e-9));
     });
 
-    test('paying in SOL quotes in SOL, not dollars', () async {
+    test('SOL is never offered as payment', () async {
+      // Swaps need SOL for network fees; spending it on stocks would leave a
+      // player unable to sign their next transaction.
+      final tokens = await FixtureRepository(walletAddress: _wallet).getPayTokens();
+      expect(tokens.map((t) => t.symbol), isNot(contains('SOL')));
+    });
+
+    test('paying in SKR quotes in SKR, not dollars', () async {
       final repo = FixtureRepository(walletAddress: _wallet);
       final amd = xStockFixtures.firstWhere((s) => s.symbol == 'AMDx');
 
       final tokens = await repo.getPayTokens();
-      final sol = tokens.firstWhere((t) => t.symbol == 'SOL');
-      // SOL has 9 decimals against USDC's 6 — the difference the backend
-      // scales the swap amount by.
-      expect(sol.decimals, 9);
-      expect(sol.iconAsset, 'assets/icons/solana.png');
+      final skr = tokens.firstWhere((t) => t.symbol == 'SKR');
+      expect(skr.iconAsset, 'assets/icons/seeker.png');
 
       final inUsdc = await repo.getSwapQuote(amd, 10);
-      final inSol = await repo.getSwapQuote(amd, 10, payWith: sol);
+      final inSkr = await repo.getSwapQuote(amd, 10, payWith: skr);
 
-      expect(inSol.payWith, 'SOL');
-      expect(inSol.inputAmount, 10);
-      // Ten SOL buys far more than ten dollars' worth.
-      expect(inSol.estimatedShares, greaterThan(inUsdc.estimatedShares));
+      expect(inSkr.payWith, 'SKR');
+      expect(inSkr.inputAmount, 10);
+      // The amount is in SKR, which is not a dollar, so the shares differ.
+      expect(inSkr.estimatedShares, isNot(inUsdc.estimatedShares));
     });
 
     test('changing formation drops the picks that no longer fit', () async {
@@ -161,7 +195,7 @@ void main() {
 
       expect(change.roster.formation, '3-5-2');
       expect(change.dropped, hasLength(1));
-      expect(change.dropped.first.tier, RiskTier.stable); // the fourth defender
+      expect(change.dropped.first.tier, RiskTier.blueChip); // the fourth defender
       expect(change.roster.slots.where((s) => s.isFilled), hasLength(10));
       expect(change.roster.isComplete, isFalse);
       // The captain's stock kept its place, so the armband moved with it.

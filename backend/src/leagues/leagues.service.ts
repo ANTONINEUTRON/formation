@@ -6,7 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { CLOCK } from '../core/clock.js';
 import type { Clock } from '../core/clock.js';
@@ -16,12 +16,51 @@ import type { League } from '../core/db-types.js';
 import type { AuthUser, LeagueDto, LeagueStandingDto } from '../domain/dto.js';
 import type { SportMode } from '../domain/sport.js';
 import { EntryScoringService } from '../scoring/entry-scoring.service.js';
+import { MatchWeekService } from '../scoring/match-week.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { LineupSnapshot, SlotExits } from '../scoring/engine/types.js';
 
-/** Durations a creator can pick, in hours. */
-export const LEAGUE_DURATION_HOURS = [1, 6, 24, 72, 168] as const;
+/** The longest a league can run, counted in calendar months from its start. */
+export const MAX_LEAGUE_MONTHS = 11;
+
+/**
+ * Grace past the calendar cap. The app picks an end date at the start's local
+ * time, so a league crossing a daylight-saving change lands an hour off.
+ */
+const DST_GRACE_MS = 3_600_000;
+
+/** The longest setTimeout waits (2^31 - 1 ms is ~24.8 days); it re-checks then. */
+const MAX_TIMER_MS = 20 * 24 * 3_600_000;
+
+/** [date] moved by whole calendar months in UTC, clamped to the month's end. */
+export function addUtcMonths(date: Date, months: number): Date {
+  const result = new Date(date);
+  const day = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result;
+}
+
+/**
+ * When a league starting at [startsAt] and running [durationHours] ends.
+ * Any whole number of hours is allowed, from one up to [MAX_LEAGUE_MONTHS].
+ */
+export function leagueEndsAt(startsAt: Date, durationHours: number): Date {
+  if (!Number.isInteger(durationHours) || durationHours < 1) {
+    throw new BadRequestException('durationHours must be a whole number of hours, at least 1');
+  }
+  const endsAt = new Date(startsAt.getTime() + durationHours * 3_600_000);
+  const latest = addUtcMonths(startsAt, MAX_LEAGUE_MONTHS).getTime() + DST_GRACE_MS;
+  if (endsAt.getTime() > latest) {
+    throw new BadRequestException(`A league can run for at most ${MAX_LEAGUE_MONTHS} months`);
+  }
+  return endsAt;
+}
 
 export interface CreateLeagueInput {
   name: string;
@@ -44,8 +83,9 @@ export interface CreateLeagueInput {
  * general league, never a running one. At `ends_at` it settles on points.
  */
 @Injectable()
-export class LeaguesService {
+export class LeaguesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(LeaguesService.name);
+  private timer?: NodeJS.Timeout;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -53,6 +93,7 @@ export class LeaguesService {
     private readonly scoring: EntryScoringService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
+    private readonly matchWeeks: MatchWeekService,
   ) {}
 
   async create(user: AuthUser, input: CreateLeagueInput): Promise<LeagueDto> {
@@ -60,11 +101,7 @@ export class LeaguesService {
     if (name.length < 3 || name.length > 40) {
       throw new BadRequestException('League name must be 3–40 characters');
     }
-    if (!(LEAGUE_DURATION_HOURS as readonly number[]).includes(input.durationHours)) {
-      throw new BadRequestException(
-        `durationHours must be one of ${LEAGUE_DURATION_HOURS.join(', ')}`,
-      );
-    }
+    const endsAt = leagueEndsAt(input.startsAt, input.durationHours);
     if (input.startsAt.getTime() < this.clock.now() - 60_000) {
       throw new BadRequestException('Start time must be in the future');
     }
@@ -78,13 +115,15 @@ export class LeaguesService {
         visibility: input.visibility,
         join_code: randomBytes(4).toString('hex').toUpperCase(),
         starts_at: input.startsAt,
-        ends_at: new Date(input.startsAt.getTime() + input.durationHours * 3_600_000),
+        ends_at: endsAt,
         max_members: input.maxMembers,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
 
     await this.addMember(league, user.id);
+    // It may now be the next thing due.
+    void this.scheduleNext();
     if (input.invite) {
       // Accepts a wallet address or a username, like the old duel challenge.
       const opponent = await this.users.findByHandle(input.invite);
@@ -175,8 +214,55 @@ export class LeaguesService {
       .execute();
   }
 
+  onModuleInit(): void {
+    void this.scheduleNext();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearTimeout(this.timer);
+  }
+
+  /**
+   * Wakes exactly when the next league starts or ends, rather than polling.
+   *
+   * A once-a-minute check kept the database awake around the clock, and a
+   * serverless Postgres (Neon) bills for every minute it's awake. This asks
+   * once, sleeps until the next start or end, and asks again then. Creating
+   * a league reschedules, and every price tick also calls [processDue], so
+   * nothing is missed if a timer is lost to a restart.
+   */
+  async scheduleNext(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    try {
+      const [start, end] = await Promise.all([
+        this.db
+          .selectFrom('leagues')
+          .select((eb) => eb.fn.min('starts_at').as('at'))
+          .where('status', '=', 'scheduled')
+          .executeTakeFirst(),
+        this.db
+          .selectFrom('leagues')
+          .select((eb) => eb.fn.min('ends_at').as('at'))
+          .where('status', '=', 'live')
+          .executeTakeFirst(),
+      ]);
+      const due = [start?.at, end?.at]
+        .filter((at): at is Date => at !== null && at !== undefined)
+        .map((at) => new Date(at).getTime());
+      if (due.length === 0) return;
+      // A few seconds late is fine; a timer can't wait longer than ~24 days.
+      const delay = Math.min(Math.max(Math.min(...due) - this.clock.now(), 0) + 2_000, MAX_TIMER_MS);
+      this.timer = setTimeout(() => {
+        void this.processDue().finally(() => this.scheduleNext());
+      }, delay);
+      this.timer.unref();
+    } catch (e) {
+      this.logger.warn(`Scheduling the next league failed: ${String(e)}`);
+    }
+  }
+
   /** Opens leagues whose start has passed and settles those that have ended. */
-  @Cron(CronExpression.EVERY_MINUTE)
   async processDue(): Promise<void> {
     const now = this.clock.date();
     const starting = await this.db
@@ -217,8 +303,8 @@ export class LeaguesService {
         member.wallet_address,
         league.sport_mode,
       );
-      // An incomplete team simply doesn't score; they stay a member.
-      if (!snapshot) continue;
+      // A team holding none of its picks simply doesn't score; they stay a member.
+      if (!snapshot || !this.scoring.holdsAny(snapshot)) continue;
       await this.db
         .insertInto('score_entries')
         .values({
@@ -239,6 +325,12 @@ export class LeaguesService {
       .returning('id')
       .executeTakeFirst();
     if (!opened) return; // Another run opened it; don't notify twice.
+
+    // Three or more members play head-to-head each match week as well.
+    await this.matchWeeks.scheduleFixtures(
+      league,
+      members.map((m) => m.user_id),
+    );
 
     await this.notifications.pushMany(
       members.map((member) => ({
@@ -361,6 +453,9 @@ export class LeaguesService {
 
     const joined = member !== undefined;
     const full = league.max_members !== null && count >= league.max_members;
+    const members = await this.membersOf(league.id);
+    const names = new Map(members.map((m) => [m.user_id, m.username]));
+    const fixtures = await this.matchWeeks.fixtures(league.id, names);
 
     return {
       id: league.id,
@@ -378,11 +473,64 @@ export class LeaguesService {
       joinable: league.status === 'scheduled' && !joined && !full,
       standings:
         league.status === 'scheduled' ? [] : await this.standings(league, viewerId),
+      fixtures,
+      table: this.matchWeeks.table(
+        members.map((m) => m.user_id),
+        fixtures,
+        names,
+      ),
     };
   }
 
-  private async standings(league: League, viewerId: string): Promise<LeagueStandingDto[]> {
+  /**
+   * Live points for a running league, recomputed only when a new price tick
+   * has landed since they were last stored.
+   *
+   * Scoring reads price history over the whole window, which for a league
+   * running months is too much to redo on every view — and the league list
+   * renders standings for every live league it shows. Between ticks nothing
+   * the score depends on has moved, so the stored points are exact.
+   */
+  private async liveScores(league: League): Promise<{ userId: string; points: number }[]> {
+    const [rows, latestTick] = await Promise.all([
+      this.db
+        .selectFrom('score_entries')
+        .select(['user_id', 'live_points', 'updated_at'])
+        .where('context', '=', 'league')
+        .where('context_id', '=', league.id)
+        .execute(),
+      this.db
+        .selectFrom('price_ticks')
+        .select((eb) => eb.fn.max('captured_at').as('at'))
+        .executeTakeFirst(),
+    ]);
+    const tickAt = latestTick?.at ? new Date(latestTick.at).getTime() : 0;
+    if (rows.every((row) => new Date(row.updated_at).getTime() >= tickAt)) {
+      return rows.map((row) => ({ userId: row.user_id, points: row.live_points }));
+    }
+
     const scores = await this.scoreMembers(league, this.clock.now());
+    const updatedAt = this.clock.date();
+    await Promise.all(
+      scores.map(({ userId, points }) =>
+        this.db
+          .updateTable('score_entries')
+          .set({ live_points: points, updated_at: updatedAt })
+          .where('context', '=', 'league')
+          .where('context_id', '=', league.id)
+          .where('user_id', '=', userId)
+          .where('final_points', 'is', null)
+          .execute(),
+      ),
+    );
+    return scores;
+  }
+
+  private async standings(league: League, viewerId: string): Promise<LeagueStandingDto[]> {
+    const scores =
+      league.status === 'live'
+        ? await this.liveScores(league)
+        : await this.scoreMembers(league, this.clock.now());
     const members = await this.membersOf(league.id);
     const byId = new Map(members.map((m) => [m.user_id, m]));
 

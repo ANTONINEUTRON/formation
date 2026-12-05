@@ -25,7 +25,7 @@
         "symbol": "KOx",
         "companyName": "Coca-Cola",
         "mint": "mint-KO",
-        "tier": "stable",
+        "tier": "blue_chip",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
@@ -39,7 +39,7 @@
         "symbol": "PGx",
         "companyName": "P&G",
         "mint": "mint-PG",
-        "tier": "stable",
+        "tier": "blue_chip",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
@@ -53,7 +53,7 @@
         "symbol": "JNJx",
         "companyName": "J&J",
         "mint": "mint-JNJ",
-        "tier": "stable",
+        "tier": "blue_chip",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
@@ -62,6 +62,20 @@
     },
     {
       "slotIndex": 4,
+      "positionLabel": "MID",
+      "stock": {
+        "symbol": "MSFTx",
+        "companyName": "Microsoft",
+        "mint": "mint-MSFT",
+        "tier": "balanced",
+        "priceUsd": 100,
+        "change24hPct": 0,
+        "logoUrl": null
+      },
+      "balance": 10
+    },
+    {
+      "slotIndex": 5,
       "positionLabel": "MID",
       "stock": {
         "symbol": "JPMx",
@@ -75,7 +89,7 @@
       "balance": 10
     },
     {
-      "slotIndex": 5,
+      "slotIndex": 6,
       "positionLabel": "MID",
       "stock": {
         "symbol": "Vx",
@@ -89,7 +103,7 @@
       "balance": 10
     },
     {
-      "slotIndex": 6,
+      "slotIndex": 7,
       "positionLabel": "MID",
       "stock": {
         "symbol": "MAx",
@@ -103,7 +117,7 @@
       "balance": 10
     },
     {
-      "slotIndex": 7,
+      "slotIndex": 8,
       "positionLabel": "MID",
       "stock": {
         "symbol": "ORCLx",
@@ -117,13 +131,13 @@
       "balance": 10
     },
     {
-      "slotIndex": 8,
-      "positionLabel": "MID",
+      "slotIndex": 9,
+      "positionLabel": "FWD",
       "stock": {
-        "symbol": "UNHx",
-        "companyName": "UnitedHealth",
-        "mint": "mint-UNH",
-        "tier": "balanced",
+        "symbol": "NVDAx",
+        "companyName": "NVIDIA",
+        "mint": "mint-NVDA",
+        "tier": "momentum",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
@@ -131,7 +145,7 @@
       "balance": 10
     },
     {
-      "slotIndex": 9,
+      "slotIndex": 10,
       "positionLabel": "FWD",
       "stock": {
         "symbol": "TSLAx",
@@ -143,35 +157,43 @@
         "logoUrl": null
       },
       "balance": 10
-    },
-    {
-      "slotIndex": 10,
-      "positionLabel": "FWD",
-      "stock": {
-        "symbol": "HOODx",
-        "companyName": "Robinhood",
-        "mint": "mint-HOOD",
-        "tier": "momentum",
-        "priceUsd": 100,
-        "change24hPct": 0,
-        "logoUrl": null
-      },
-      "balance": 10
     }
   ],
-  "classicPoints": 163,
+  "classicPoints": 92,
   "classicRank": 1,
   "session": {
-    "startsAt": "2026-01-05T12:30:00.000Z",
-    "endsAt": "2026-01-05T12:40:00.000Z",
+    "matchWeek": {
+      "number": 1,
+      "season": 1,
+      "weekOfSeason": 1,
+      "kickOff": "2026-01-05T14:30:00.000Z",
+      "fullTime": "2026-01-09T21:00:00.000Z",
+      "nextKickOff": "2026-01-12T14:30:00.000Z",
+      "points": 92,
+      "preSeason": false
+    },
+    "transferWindowOpen": false,
+    "liveEvents": [],
+    "liveFixtures": [],
+    "startsAt": "2026-01-06T15:30:00.000Z",
+    "endsAt": "2026-01-06T15:40:00.000Z",
     "entered": true,
-    "points": 163,
+    "points": 92,
     "slots": [
       {
         "base": 0,
         "mint": "mint-AAPL",
         "role": "GK",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
         "symbol": "AAPLx",
@@ -186,6 +208,15 @@
         "mint": "mint-KO",
         "role": "DEF",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
         "symbol": "KOx",
@@ -200,6 +231,15 @@
         "mint": "mint-PG",
         "role": "DEF",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
         "symbol": "PGx",
@@ -214,6 +254,15 @@
         "mint": "mint-JNJ",
         "role": "DEF",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
         "symbol": "JNJx",
@@ -225,12 +274,21 @@
       },
       {
         "base": 0,
-        "mint": "mint-JPM",
+        "mint": "mint-MSFT",
         "role": "MID",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
-        "symbol": "JPMx",
+        "symbol": "MSFTx",
         "counted": true,
         "ownReturn": 0,
         "slotIndex": 4,
@@ -239,12 +297,21 @@
       },
       {
         "base": 0,
-        "mint": "mint-V",
+        "mint": "mint-JPM",
         "role": "MID",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
-        "symbol": "Vx",
+        "symbol": "JPMx",
         "counted": true,
         "ownReturn": 0,
         "slotIndex": 5,
@@ -253,12 +320,21 @@
       },
       {
         "base": 0,
-        "mint": "mint-MA",
+        "mint": "mint-V",
         "role": "MID",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
-        "symbol": "MAx",
+        "symbol": "Vx",
         "counted": true,
         "ownReturn": 0,
         "slotIndex": 6,
@@ -267,12 +343,21 @@
       },
       {
         "base": 0,
-        "mint": "mint-ORCL",
+        "mint": "mint-MA",
         "role": "MID",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
-        "symbol": "ORCLx",
+        "symbol": "MAx",
         "counted": true,
         "ownReturn": 0,
         "slotIndex": 7,
@@ -281,12 +366,21 @@
       },
       {
         "base": 0,
-        "mint": "mint-UNH",
+        "mint": "mint-ORCL",
         "role": "MID",
         "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
         "total": 0,
         "events": [],
-        "symbol": "UNHx",
+        "symbol": "ORCLx",
         "counted": true,
         "ownReturn": 0,
         "slotIndex": 8,
@@ -294,29 +388,47 @@
         "substituted": false
       },
       {
-        "base": 60,
-        "mint": "mint-TSLA",
+        "base": 0,
+        "mint": "mint-NVDA",
         "role": "FWD",
-        "alpha": 0.06,
-        "total": 120,
+        "alpha": 0,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 100,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
+        "total": 0,
         "events": [],
-        "symbol": "TSLAx",
+        "symbol": "NVDAx",
         "counted": true,
-        "ownReturn": 0.06,
+        "ownReturn": 0,
         "slotIndex": 9,
         "multiplier": 2,
         "substituted": false
       },
       {
-        "base": 0,
-        "mint": "mint-HOOD",
+        "base": 60,
+        "mint": "mint-TSLA",
         "role": "FWD",
-        "alpha": 0,
-        "total": 0,
+        "alpha": 0.06,
+        "guard": {
+          "held": false,
+          "jumps": 0,
+          "state": {
+            "price": 106,
+            "pending": 0,
+            "benchmark": 100
+          }
+        },
+        "total": 60,
         "events": [],
-        "symbol": "HOODx",
+        "symbol": "TSLAx",
         "counted": true,
-        "ownReturn": 0,
+        "ownReturn": 0.06,
         "slotIndex": 10,
         "multiplier": 1,
         "substituted": false
@@ -332,29 +444,18 @@
         "symbol": "SPYx",
         "companyName": "S&P 500",
         "mint": "SPYx-test-mint",
-        "tier": "blue_chip",
+        "tier": "balanced",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
       },
       "balance": 10,
       "eligibleSlots": [
-        0
-      ]
-    },
-    {
-      "stock": {
-        "symbol": "MSFTx",
-        "companyName": "Microsoft",
-        "mint": "mint-MSFT",
-        "tier": "blue_chip",
-        "priceUsd": 100,
-        "change24hPct": 0,
-        "logoUrl": null
-      },
-      "balance": 10,
-      "eligibleSlots": [
-        0
+        4,
+        5,
+        6,
+        7,
+        8
       ]
     },
     {
@@ -362,13 +463,14 @@
         "symbol": "WMTx",
         "companyName": "Walmart",
         "mint": "mint-WMT",
-        "tier": "stable",
+        "tier": "blue_chip",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
       },
       "balance": 10,
       "eligibleSlots": [
+        0,
         1,
         2,
         3
@@ -379,13 +481,14 @@
         "symbol": "MCDx",
         "companyName": "McDonald's",
         "mint": "mint-MCD",
-        "tier": "stable",
+        "tier": "blue_chip",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
       },
       "balance": 10,
       "eligibleSlots": [
+        0,
         1,
         2,
         3
@@ -393,42 +496,69 @@
     },
     {
       "stock": {
-        "symbol": "NVDAx",
-        "companyName": "NVIDIA",
-        "mint": "mint-NVDA",
-        "tier": "growth",
+        "symbol": "UNHx",
+        "companyName": "UnitedHealth",
+        "mint": "mint-UNH",
+        "tier": "blue_chip",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
       },
       "balance": 10,
-      "eligibleSlots": []
+      "eligibleSlots": [
+        0,
+        1,
+        2,
+        3
+      ]
     },
     {
       "stock": {
         "symbol": "METAx",
         "companyName": "Meta",
         "mint": "mint-META",
-        "tier": "growth",
+        "tier": "momentum",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
       },
       "balance": 10,
-      "eligibleSlots": []
+      "eligibleSlots": [
+        9,
+        10
+      ]
     },
     {
       "stock": {
         "symbol": "AMDx",
         "companyName": "AMD",
         "mint": "mint-AMD",
-        "tier": "growth",
+        "tier": "momentum",
         "priceUsd": 100,
         "change24hPct": 0,
         "logoUrl": null
       },
       "balance": 10,
-      "eligibleSlots": []
+      "eligibleSlots": [
+        9,
+        10
+      ]
+    },
+    {
+      "stock": {
+        "symbol": "HOODx",
+        "companyName": "Robinhood",
+        "mint": "mint-HOOD",
+        "tier": "momentum",
+        "priceUsd": 100,
+        "change24hPct": 0,
+        "logoUrl": null
+      },
+      "balance": 10,
+      "eligibleSlots": [
+        9,
+        10
+      ]
     },
     {
       "stock": {

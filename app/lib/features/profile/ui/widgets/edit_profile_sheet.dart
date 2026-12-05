@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:formation/core/extensions/context_extensions.dart';
-import 'package:formation/core/theme/theme.dart';
+import 'package:formation/core/widgets/adaptive_sheet.dart';
 import 'package:formation/core/utils/format.dart';
 import 'package:formation/features/shared/data/formation_repository.dart';
 import 'package:formation/features/shared/domain/models.dart';
@@ -27,13 +27,9 @@ class EditProfileSheet extends StatefulWidget {
     required Profile profile,
     required FormationRepository repository,
   }) =>
-      showModalBottomSheet<Profile>(
+      showAdaptiveSheet<Profile>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: AppColors.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
         builder: (_) => EditProfileSheet(profile: profile, repository: repository),
       );
 
@@ -60,10 +56,18 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
+      // Only what the player actually edited. Sending all three means an
+      // untouched field can fail validation and take the others down with it
+      // — which is what happened to anyone still holding the old default
+      // username: they could not save a bio without renaming themselves.
+      final username = _username.text.trim();
+      final bio = _bio.text.trim();
+      final email = _email.text.trim();
+
       final updated = await widget.repository.updateProfile(
-        username: _username.text.trim(),
-        bio: _bio.text.trim(),
-        email: _email.text.trim(),
+        username: username == widget.profile.username ? null : username,
+        bio: bio == (widget.profile.bio ?? '') ? null : bio,
+        email: email == (widget.profile.email ?? '') ? null : email,
       );
       if (!mounted) return;
       Navigator.of(context).pop(updated);

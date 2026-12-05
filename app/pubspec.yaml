@@ -2,13 +2,18 @@ name: formation
 description: "Formation - fantasy sports for real tokenized stocks on Solana"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.4+4
 
 environment:
   sdk: ^3.8.1
 
 dependencies:
   flutter:
+    sdk: flutter
+
+  # Web URL strategy (path URLs instead of #/, needed for share previews).
+  # Only imported from lib/core/web/web_entry_web.dart.
+  flutter_web_plugins:
     sdk: flutter
 
   # Icons
@@ -59,6 +64,11 @@ dependencies:
 
   firebase_core: ^4.7.0
   http: ^1.2.2
+  webview_flutter: ^4.14.1
+  web: ^1.1.1
+  http_parser: ^4.1.2
+  firebase_messaging: ^16.7.0
+  package_info_plus: ^10.2.2
 
 
 dev_dependencies:
@@ -94,6 +104,7 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/brand/
+    - assets/characters/
 
 flutter_gen:
   output: lib/gen/
@@ -107,10 +118,13 @@ flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
   image_path: "assets/brand/formation_white.png"
+  web:
+    generate: true
+    background_color: "#FFFFFF"
 
 flutter_native_splash:
   color: "#0A1410"
   image: assets/brand/formation_black.png
   android_12:
-    color: "#0A1410"
+    color: "#B8FF3C"
     image: assets/brand/formation_black.png

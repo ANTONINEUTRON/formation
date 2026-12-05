@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { ChainService } from '../core/chain.service.js';
 import { CONFIG } from '../core/config.js';
 import type { AppConfig } from '../core/config.js';
-import type { AuthUser, SwapQuoteDto } from '../domain/dto.js';
+import type { AuthUser, SellQuoteDto, SwapQuoteDto } from '../domain/dto.js';
 import type { PaySymbol, PayToken } from '../domain/pay-tokens.js';
 import { XStocksService } from '../xstocks/xstocks.service.js';
 
@@ -25,9 +25,10 @@ interface JupiterQuote {
 }
 
 /**
- * Buys an xStock through Jupiter, paying with USDC, SOL or SKR. The backend
- * adds the platform fee and returns an unsigned transaction; the player's
- * wallet signs and sends it, so Formation never has custody of funds.
+ * Buys an xStock through Jupiter, paying with USDC, SOL or SKR, and sells one
+ * for USDC. The backend adds the platform fee and returns an unsigned
+ * transaction; the player's wallet signs and sends it, so Formation never has
+ * custody of funds.
  */
 @Injectable()
 export class SwapService {
@@ -94,10 +95,17 @@ export class SwapService {
     const payToken = this.payToken(paySymbol);
     const feeBps = this.feeBpsFor(payToken);
     // No upper limit: it is the player's own money and their own wallet, and
-    // Jupiter already rejects anything it cannot route. Only reject amounts
-    // that aren't a usable number.
+    // Jupiter already rejects anything it cannot route. There is a floor,
+    // though — below roughly a dollar the network fee and the rent for a
+    // first-time token account both cost more than the trade itself, so the
+    // player pays to place a buy that buys nothing worth holding.
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Enter an amount greater than zero');
+    }
+    if (amount < payToken.minAmount) {
+      throw new BadRequestException(
+        `The smallest buy is ${payToken.minAmount} ${payToken.symbol}`,
+      );
     }
     const stock = (await this.xstocks.byMint()).get(mint);
     if (!stock) throw new BadRequestException('Unsupported token');
@@ -108,6 +116,13 @@ export class SwapService {
       // Scale by the paying token's own decimals: USDC is 6, SOL is 9.
       amount: String(Math.round(amount * 10 ** payToken.decimals)),
       slippageBps: String(SLIPPAGE_BPS),
+      // Every xStock is a Token-2022 mint, and Jupiter's original Route
+      // instruction cannot take a platform fee on a Token-2022 swap: it fails
+      // on-chain with 6014 IncorrectTokenProgramID before swapping anything.
+      // That was every fee-bearing buy, in every pay token — the wallet could
+      // not simulate it, and signing anyway just paid the network fee for a
+      // failure. V2 is the instruction that supports it.
+      instructionVersion: 'V2',
     });
     if (feeBps > 0) params.set('platformFeeBps', String(feeBps));
 
@@ -117,18 +132,8 @@ export class SwapService {
     if (!res.ok) await this.fail(res, `no route for ${stock.symbol}`);
     const quote = (await res.json()) as JupiterQuote;
 
-    this.purgeExpired();
-    const quoteId = randomUUID();
-    this.quotes.set(quoteId, {
-      quote,
-      wallet: user.walletAddress,
-      expires: Date.now() + QUOTE_TTL_MS,
-      // The build step needs the same fee account the quote was priced with.
-      feeAccount: feeBps > 0 ? payToken.feeAccount : '',
-    });
-
     return {
-      quoteId,
+      quoteId: this.remember(user, quote, feeBps > 0 ? payToken.feeAccount : ''),
       payWith: payToken.symbol,
       inputAmount: amount,
       estimatedShares: Number(quote.outAmount) / 10 ** stock.decimals,
@@ -136,6 +141,69 @@ export class SwapService {
       platformFeeBps: feeBps,
       platformFee: (amount * feeBps) / 10_000,
     };
+  }
+
+  /**
+   * Sells held shares for USDC. The same platform fee applies, taken from the
+   * USDC received, and the same build and confirm steps follow. Selling a pick
+   * that's in the lineup substitutes it off at what it has banked; it's never
+   * charged a substitution.
+   */
+  async quoteSell(user: AuthUser, mint: string, shares: number): Promise<SellQuoteDto> {
+    const usdc = this.payToken('USDC');
+    const feeBps = this.feeBpsFor(usdc);
+    if (!Number.isFinite(shares) || shares <= 0) {
+      throw new BadRequestException('Enter an amount greater than zero');
+    }
+    const stock = (await this.xstocks.byMint()).get(mint);
+    if (!stock) throw new BadRequestException('Unsupported token');
+    const held = (await this.chain.getBalances(user.walletAddress, { fresh: true })).get(mint) ?? 0;
+    // A hair of tolerance: the app sends the balance it was shown, rounded.
+    if (shares > held * (1 + 1e-9)) {
+      throw new BadRequestException(`You hold ${held} ${stock.symbol}`);
+    }
+
+    const raw = BigInt(Math.floor(Math.min(shares, held) * 10 ** stock.decimals));
+    const params = new URLSearchParams({
+      inputMint: mint,
+      outputMint: usdc.mint,
+      amount: raw.toString(),
+      slippageBps: String(SLIPPAGE_BPS),
+      instructionVersion: 'V2',
+    });
+    if (feeBps > 0) params.set('platformFeeBps', String(feeBps));
+
+    const res = await fetch(`${this.config.jupiterApiUrl}/swap/v1/quote?${params}`, {
+      headers: this.config.jupiterHeaders,
+    });
+    if (!res.ok) await this.fail(res, `no route to sell ${stock.symbol}`);
+    const quote = (await res.json()) as JupiterQuote;
+    // outAmount is already net of the fee, which Jupiter takes from the output.
+    const received = Number(quote.outAmount) / 10 ** usdc.decimals;
+    const gross = feeBps > 0 ? received / (1 - feeBps / 10_000) : received;
+
+    return {
+      quoteId: this.remember(user, quote, feeBps > 0 ? usdc.feeAccount : ''),
+      shares: Number(raw) / 10 ** stock.decimals,
+      estimatedUsdc: received,
+      priceImpactPct: Number(quote.priceImpactPct),
+      platformFeeBps: feeBps,
+      platformFee: gross - received,
+    };
+  }
+
+  /** Stores a quote for the build step; only the wallet that asked can build it. */
+  private remember(user: AuthUser, quote: JupiterQuote, feeAccount: string): string {
+    this.purgeExpired();
+    const quoteId = randomUUID();
+    this.quotes.set(quoteId, {
+      quote,
+      wallet: user.walletAddress,
+      expires: Date.now() + QUOTE_TTL_MS,
+      // The build step needs the same fee account the quote was priced with.
+      feeAccount,
+    });
+    return quoteId;
   }
 
   /** Builds the unsigned swap transaction (base64) for the quoted buy. */
@@ -158,8 +226,30 @@ export class SwapService {
       }),
     });
     if (!res.ok) await this.fail(res, 'building the transaction');
-    const { swapTransaction } = (await res.json()) as { swapTransaction: string };
-    return { swapTransaction };
+    const built = (await res.json()) as {
+      swapTransaction: string;
+      // Undocumented in the OpenAPI schema but returned in practice, so it is
+      // read defensively rather than destructured as required.
+      simulationError?: { error?: string; errorCode?: string } | string | null;
+    };
+
+    // Jupiter simulates the swap while building it. If that simulation failed,
+    // it still hands back a transaction — and handing that on is how a player
+    // ends up staring at "this transaction couldn't be simulated" in their
+    // wallet and paying a fee to confirm a swap that was never going to land.
+    // Refusing here costs them nothing and tells them why.
+    if (built.simulationError) {
+      const reason =
+        typeof built.simulationError === 'string'
+          ? built.simulationError
+          : (built.simulationError.error ?? built.simulationError.errorCode ?? 'unknown');
+      this.logger.warn(`Jupiter flagged the swap as failing: ${reason}`);
+      throw new BadRequestException(
+        'That trade would fail right now. The price may have moved, or the pool may be too thin for this size — try a smaller amount or a different stock.',
+      );
+    }
+
+    return { swapTransaction: built.swapTransaction };
   }
 
   /** Waits for the user-sent swap to confirm, then refreshes their balances. */

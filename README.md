@@ -65,8 +65,11 @@ from Jupiter, and the user signs everything.
 
 ```
 symbianss/
-├── app/            # Flutter (Android-first) — wallet connect, draft, team, leagues
+├── app/            # Flutter — wallet connect, draft, team, leagues (Android + web)
+│   └── web_wallet/ # TypeScript Wallet Standard bridge for the web build
 ├── backend/        # NestJS + Postgres — scoring engine, leagues, swap orchestration
+├── functions/      # Cloud Function: injects share previews into shared links
+├── scripts/        # deploy-web.ps1
 └── landing_page/   # Static marketing site (index.html)
 ```
 
@@ -86,9 +89,23 @@ balances from a Solana RPC.
 
 ### App
 
-Flutter, Android-first, using Mobile Wallet Adapter (`solana_mobile_client`) so
-every transaction is signed in the user's own wallet. `flutter_bloc` for state,
+Flutter, one codebase for Android and web. `flutter_bloc` for state,
 `auto_route` for navigation, feature-first structure under `lib/features/`.
+Every transaction is signed in the user's own wallet, never by us.
+
+Wallet access sits behind `WalletConnector`
+(`lib/features/wallet/data/wallet_connector.dart`), chosen at compile time by a
+conditional export so neither platform compiles the other's transport:
+
+- **Android** — Mobile Wallet Adapter via `solana_mobile_client`, which reaches
+  Seed Vault on a Seeker.
+- **Web** — the Wallet Standard, through the `window.formationWallet` bridge
+  built from `app/web_wallet/`. That covers the desktop extensions (Phantom,
+  Solflare, Backpack) and, in Android Chrome, hands off to MWA on the device.
+
+Layout follows the window rather than the device: `core/layout/breakpoints.dart`
+splits compact / medium / expanded, and at expanded the sport page shows the
+squad and the league table side by side instead of behind tabs.
 
 ---
 
@@ -112,6 +129,19 @@ The xStocks catalogue loads from Jupiter at boot when the table is empty, so
 seeding isn't required. `npm run seed` adds demo managers for a populated
 leaderboard.
 
+The managers already on the ladder are data, not code: `npm run holders:find`
+reads the chain for real wallets holding a little of both xStocks and Backpack's
+tokenized stocks, and the picks are pasted into a migration —
+`migrations/029_retail_seed_holders.sql` and `030_more_seed_holders.sql` are the
+current sets and record how they were chosen.
+
+The twenty-three wallets across those two migrations get a roster filled from
+what each actually holds, so the team on a profile is a real, fielded team
+rather than a lineup derived on read. Those seeds score like anyone else: their
+points are alpha against SPYx, banked on the same tick, and reset with the
+season. The seven demo players from 009 are left unfielded — no roster, so their
+totals stay the demo values they were seeded with and never move. Badges and
+weekly stats still skip demo players either way.
 
 ```bash
 npm test          # unit
@@ -128,8 +158,60 @@ flutter pub get
 flutter run
 ```
 
-Point the app at your backend via its Envied configuration; it defaults to the
-deployed API.
+Configuration lives in `app/.env`, compiled into the `Env` class by envied:
+
+```bash
+cp app/.env.example app/.env     # then edit
+cd app && dart run build_runner build --delete-conflicting-outputs
+```
+
+`app/.env` and the generated `app/lib/env/env.g.dart` are both untracked,
+since they hold whatever you put in them — an RPC key included. A fresh clone
+has to run build_runner once before it will compile. Every field has a default
+in `app/lib/env/env.dart`, so a missing `.env` still builds, against the public
+endpoints. `API_URL` set to empty switches the app to in-memory fixtures.
+
+### Web
+
+```bash
+npm --prefix app/web_wallet install   # once
+npm --prefix app/web_wallet run build # rebuild the wallet bridge
+cd app && flutter run -d chrome
+```
+
+The bridge output (`app/web/wallet_bridge.js`) is committed, so a plain
+`flutter run -d chrome` works without the npm step until you change
+`app/web_wallet/src/`.
+
+Two things to know when testing:
+
+- Wallet Standard needs a secure context. `localhost` counts; a LAN IP does not,
+  so MWA will not register over `http://192.168.x.x`.
+- The public Solana RPC rate-limits per origin and a browser reaches that far
+  sooner than the APK does, since every balance read goes through it. Set
+  `SOLANA_RPC_URL` in `app/.env` and re-run build_runner.
+
+An RPC key in a web build is not a secret: the bundle ships to the browser, so
+anyone can read it out of devtools. Restrict the key by domain at the provider
+— that is the control that holds, and obfuscating the bundle is not.
+
+Deploying (needs the Blaze plan on `formation-cbf24`, for the function):
+
+```powershell
+./scripts/deploy-web.ps1
+```
+
+It runs build_runner itself, so an edit to `app/.env` is picked up without a
+separate step, and it warns if the RPC is still the public one.
+
+First time only: `firebase hosting:sites:create formation-app`, then add
+`app.formation.titalabs.xyz` to that site in the Firebase console.
+
+Shared manager and league links get their own preview cards. A crawler never
+runs Flutter, so the `ogRender` Cloud Function in `functions/` writes each page's
+title and description into the app shell's head before serving it. Hosting
+rewrites `/managers/**` and `/leagues/**` to it, and the deploy script ships the
+two together; deploying hosting without the function would break those paths.
 
 ---
 

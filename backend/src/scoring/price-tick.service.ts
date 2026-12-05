@@ -8,8 +8,11 @@ import { DB } from '../core/db.js';
 import type { Db } from '../core/db.js';
 import { PRICE_SOURCE } from '../core/sources.js';
 import type { PriceSource } from '../core/sources.js';
+import { LeaguesService } from '../leagues/leagues.service.js';
 import { XStocksService } from '../xstocks/xstocks.service.js';
 import { GeneralScoringService } from './general-scoring.service.js';
+import { MatchWeekService } from './match-week.service.js';
+import { SeasonService } from './season.service.js';
 
 /**
  * Records a price for every xStock on an interval, then banks the general
@@ -27,6 +30,9 @@ export class PriceTickService implements OnModuleInit {
     @Inject(PRICE_SOURCE) private readonly prices: PriceSource,
     private readonly xstocks: XStocksService,
     private readonly general: GeneralScoringService,
+    private readonly seasons: SeasonService,
+    private readonly matchWeeks: MatchWeekService,
+    private readonly leagues: LeaguesService,
     private readonly scheduler: SchedulerRegistry,
   ) {}
 
@@ -60,8 +66,29 @@ export class PriceTickService implements OnModuleInit {
         .execute();
     }
 
+    // A season that ended closes before this tick banks into the next one.
+    try {
+      await this.seasons.rollover(capturedAt.getTime());
+    } catch (e) {
+      this.logger.error(`Season rollover failed: ${String(e)}`);
+    }
+
     // Points bank here, on every tick — nothing waits for a window to close.
     await this.general.process(capturedAt.getTime());
+
+    // Leagues have their own timer; this catches any it missed (a restart).
+    try {
+      await this.leagues.processDue();
+    } catch (e) {
+      this.logger.error(`League processing failed: ${String(e)}`);
+    }
+
+    // Kick-off, half-time and full time ride on the tick that crosses them.
+    try {
+      await this.matchWeeks.process(capturedAt.getTime());
+    } catch (e) {
+      this.logger.error(`Match week processing failed: ${String(e)}`);
+    }
     return { mints: values.length, capturedAt };
   }
 }

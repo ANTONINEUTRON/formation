@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:formation/core/extensions/context_extensions.dart';
 import 'package:formation/core/theme/theme.dart';
+import 'package:formation/core/widgets/adaptive_sheet.dart';
 import 'package:formation/core/utils/app_log.dart';
 import 'package:formation/core/widgets/pay_token_picker.dart';
 import 'package:formation/core/utils/format.dart';
@@ -14,6 +15,7 @@ import 'package:formation/features/shared/domain/models.dart';
 /// Nothing is transferred and the manager is not involved: their wallet is
 /// public, and each purchase is an ordinary Jupiter swap you sign yourself.
 /// Everything starts selected; unticking is how you take only part of it.
+/// Stocks that aren't scoring can't be copied: they would earn nothing.
 class AdoptWalletSheet extends StatefulWidget {
   const AdoptWalletSheet({
     required this.manager,
@@ -29,13 +31,9 @@ class AdoptWalletSheet extends StatefulWidget {
     required Manager manager,
     required FormationRepository repository,
   }) =>
-      showModalBottomSheet<void>(
+      showAdaptiveSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: AppColors.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
         builder: (_) => AdoptWalletSheet(manager: manager, repository: repository),
       );
 
@@ -44,13 +42,14 @@ class AdoptWalletSheet extends StatefulWidget {
 }
 
 class _AdoptWalletSheetState extends State<AdoptWalletSheet> {
-  late final Set<String> _selected = {
-    for (final h in widget.manager.holdings) h.stock.mint,
-  };
+  late final Set<String> _selected = {for (final h in widget.manager.holdings) h.stock.mint};
   final _budget = TextEditingController(text: '100');
 
-  /// Index into the selected list while buying, so progress is visible.
+  /// How many of the picks were bought, for the result.
   int _boughtCount = 0;
+
+  /// What the sheet is doing while it buys: pricing, then waiting for the wallet.
+  String _stage = '';
   bool _buying = false;
   String? _failure;
 
@@ -98,40 +97,62 @@ class _AdoptWalletSheetState extends State<AdoptWalletSheet> {
     return null;
   }
 
+  /// Prices every pick, then buys them all with one wallet approval.
   Future<void> _adopt() async {
+    final picked = _picked;
     setState(() {
       _buying = true;
       _boughtCount = 0;
       _failure = null;
+      _stage = 'Pricing ${picked.length} stock${picked.length == 1 ? '' : 's'}…';
     });
 
-    // Sequential on purpose: each swap is signed separately in the wallet.
-    for (final holding in _picked) {
+    final quotes = <SwapQuote>[];
+    final failed = <String>[];
+    for (final holding in picked) {
       try {
-        final quote = await widget.repository.getSwapQuote(
-          holding.stock,
-          _perStock,
-          payWith: _payWith,
-        );
-        await widget.repository.executeSwap(quote);
-        if (!mounted) return;
-        setState(() => _boughtCount++);
+        quotes.add(await widget.repository.getSwapQuote(holding.stock, _perStock, payWith: _payWith));
       } catch (e) {
-        if (!mounted) return;
-        setState(() {
-          _buying = false;
-          _failure = '${holding.stock.symbol}: ${errorText(e)}';
-        });
-        return;
+        failed.add('${holding.stock.symbol}: ${errorText(e)}');
       }
     }
-
     if (!mounted) return;
-    Navigator.of(context).pop();
-    context.showSuccessToast(
-      message: 'Bought $_boughtCount of ${_picked.length} from '
-          '${widget.manager.username}',
-    );
+    if (quotes.isEmpty) {
+      setState(() {
+        _buying = false;
+        _failure = failed.join('\n');
+      });
+      return;
+    }
+
+    setState(() => _stage = 'Approve ${quotes.length} purchase${quotes.length == 1 ? '' : 's'} in your wallet');
+    final List<SwapOutcome> outcomes;
+    try {
+      outcomes = await widget.repository.executeSwaps(quotes);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _buying = false;
+        _failure = errorText(e);
+      });
+      return;
+    }
+    if (!mounted) return;
+    for (final o in outcomes) {
+      if (o.error != null) failed.add('${o.quote.stock.symbol}: ${o.error}');
+    }
+    _boughtCount = outcomes.where((o) => o.error == null).length;
+
+    if (failed.isEmpty) {
+      Navigator.of(context).pop();
+      context.showSuccessToast(message: 'Bought $_boughtCount of ${picked.length} from ${widget.manager.username}');
+      return;
+    }
+    // Some went through: say which didn't, and leave the sheet open.
+    setState(() {
+      _buying = false;
+      _failure = 'Bought $_boughtCount of ${picked.length}. These didn\'t go through:\n${failed.join('\n')}';
+    });
   }
 
   @override
@@ -234,13 +255,13 @@ class _AdoptWalletSheetState extends State<AdoptWalletSheet> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Stopped at $_failure',
+                  _failure!,
                   style: const TextStyle(fontSize: 12, color: AppColors.error),
                 ),
               ),
             Text(
               _buying
-                  ? 'Bought $_boughtCount of ${_picked.length} — approve each in your wallet'
+                  ? _stage
                   : '${_picked.length} stock${_picked.length == 1 ? '' : 's'} · '
                       '${formatAmount(_perStock)} ${_payWith.symbol} each',
               textAlign: TextAlign.center,

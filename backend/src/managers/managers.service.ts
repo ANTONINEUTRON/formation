@@ -1,13 +1,19 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CONFIG } from '../core/config.js';
+import type { AppConfig } from '../core/config.js';
 import { DB } from '../core/db.js';
 import type { Db } from '../core/db.js';
+import { counts } from '../domain/holdings.js';
 import { BALANCE_SOURCE, PRICE_SOURCE } from '../core/sources.js';
 import type { BalanceSource, PriceSource } from '../core/sources.js';
 import type { AuthUser, ManagerDto, ManagerHoldingDto } from '../domain/dto.js';
+import { lineupFromHoldings } from '../domain/seed-lineup.js';
 import { rosterShape } from '../domain/sport.js';
 import type { SportMode } from '../domain/sport.js';
 import { LeagueService } from '../league/league.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { SeasonService } from '../scoring/season.service.js';
+import { SkillService } from '../scoring/skill.service.js';
 import { XStocksService } from '../xstocks/xstocks.service.js';
 
 /**
@@ -22,29 +28,48 @@ import { XStocksService } from '../xstocks/xstocks.service.js';
 export class ManagersService {
   constructor(
     @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(BALANCE_SOURCE) private readonly balances: BalanceSource,
     @Inject(PRICE_SOURCE) private readonly prices: PriceSource,
     private readonly xstocks: XStocksService,
     private readonly league: LeagueService,
     private readonly notifications: NotificationsService,
+    private readonly seasons: SeasonService,
+    private readonly skill: SkillService,
   ) {}
 
-  async profile(viewer: AuthUser, userId: string, mode: SportMode): Promise<ManagerDto> {
+  /** [viewer] is null for a guest opening a shared link. */
+  async profile(viewer: AuthUser | null, userId: string, mode: SportMode): Promise<ManagerDto> {
     const user = await this.db
       .selectFrom('users')
-      .select(['id', 'username', 'bio', 'wallet_address'])
+      .select(['id', 'username', 'bio', 'wallet_address', 'is_seed'])
       .where('id', '=', userId)
-      .executeTakeFirst();
+      // Suspended and deleted accounts aren't shown, shared link or not.
+      .where('suspended_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst()
+      .catch(() => undefined); // a malformed uuid is just an unknown one
     if (!user) throw new NotFoundException('No such player');
 
-    const [standing, holdings, lineup, followers, following, record] = await Promise.all([
-      this.league.standing(user.id, mode),
-      this.holdingsOf(user.wallet_address, user.id, mode),
-      this.lineupOf(user.id, mode),
-      this.followerCount(user.id),
-      this.isFollowing(viewer.id, user.id),
-      this.leagueRecord(user.id, mode),
-    ]);
+    const [standing, holdings, saved, followers, following, record, seasons, badges, skill] =
+      await Promise.all([
+        this.league.standing(user.id, mode),
+        this.holdingsOf(user.wallet_address, user.id, mode),
+        this.lineupOf(user.id, mode),
+        this.followerCount(user.id),
+        viewer ? this.isFollowing(viewer.id, user.id) : Promise.resolve(false),
+        this.leagueRecord(user.id, mode),
+        this.seasons.history(user.id),
+        this.seasons.badges(user.id),
+        this.skill.skillFor(user.id, mode),
+      ]);
+
+    // Demo players never draft, so their team is picked from what their
+    // wallet actually holds, the way a manager would fill the board.
+    const lineup =
+      saved.lineup.length === 0 && user.is_seed ? lineupFromHoldings(mode, holdings) : saved;
+    const starting = new Set(lineup.lineup.map((s) => s.stock?.mint));
+    for (const holding of holdings) holding.starting ||= starting.has(holding.stock.mint);
 
     return {
       userId: user.id,
@@ -58,11 +83,21 @@ export class ManagersService {
       streak: standing?.streak ?? 0,
       leaguesWon: record.won,
       leaguesPlayed: record.played,
-      lineup,
+      ...lineup,
       holdings,
       followers,
       following,
-      isCurrentUser: user.id === viewer.id,
+      isCurrentUser: user.id === viewer?.id,
+      seasons: seasons
+        .filter((s) => s.mode === mode)
+        .map(({ season, points, rank, players }) => ({ season, points, rank, players })),
+      badges: badges.map(({ code, label, mode: badgeMode, season }) => ({
+        code,
+        label,
+        mode: badgeMode,
+        season,
+      })),
+      skill,
     };
   }
 
@@ -154,6 +189,8 @@ export class ManagersService {
         const row = stocks.get(mint);
         if (!row) return [];
         const dto = this.xstocks.toDto(row, priced.get(mint));
+        // Dust isn't a holding: not shown, not copied, not fielded.
+        if (!counts(balance, dto.priceUsd, this.config.minHoldingUsd)) return [];
         return [
           {
             stock: dto,
@@ -182,14 +219,16 @@ export class ManagersService {
     return new Set(slots.map((s) => s.token_mint));
   }
 
+  /** Their lineup, plus the formation and armbands the board needs to draw it. */
   private async lineupOf(userId: string, mode: SportMode) {
     const roster = await this.db
       .selectFrom('rosters')
-      .select(['id', 'formation'])
+      .select(['id', 'formation', 'captain_slot', 'vice_captain_slot'])
       .where('user_id', '=', userId)
       .where('sport_mode', '=', mode)
       .executeTakeFirst();
-    if (!roster) return [];
+    const none = { lineup: [], formation: null, captainSlot: null, viceCaptainSlot: null };
+    if (!roster) return none;
 
     const slots = await this.db
       .selectFrom('roster_slots')
@@ -197,13 +236,13 @@ export class ManagersService {
       .where('roster_id', '=', roster.id)
       .orderBy('slot_index')
       .execute();
-    if (slots.length === 0) return [];
+    if (slots.length === 0) return none;
 
     const shape = rosterShape(mode, roster.formation);
     const stocks = await this.xstocks.byMint();
     const priced = await this.prices.getPrices(slots.map((s) => s.token_mint));
 
-    return slots.flatMap((slot) => {
+    const lineup = slots.flatMap((slot) => {
       const row = stocks.get(slot.token_mint);
       const position = shape[slot.slot_index];
       if (!row || !position) return [];
@@ -218,6 +257,12 @@ export class ManagersService {
         },
       ];
     });
+    return {
+      lineup,
+      formation: roster.formation,
+      captainSlot: roster.captain_slot,
+      viceCaptainSlot: roster.vice_captain_slot,
+    };
   }
 
   private async leagueRecord(userId: string, mode: SportMode) {

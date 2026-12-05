@@ -27,7 +27,11 @@ export class XStocksService {
     if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) {
       return this.cache.rows;
     }
-    const rows = await this.db.selectFrom('xstocks').selectAll().orderBy('symbol').execute();
+    const rows = await this.db
+      .selectFrom('xstocks')
+      .selectAll()
+      .orderBy('symbol')
+      .execute();
     this.cache = { at: Date.now(), rows };
     return rows;
   }
@@ -51,6 +55,7 @@ export class XStocksService {
       priceUsd: price?.usdPrice ?? 0,
       change24hPct: price?.priceChange24h ?? 0,
       logoUrl: row.logo_url,
+      issuer: row.issuer,
     };
   }
 }

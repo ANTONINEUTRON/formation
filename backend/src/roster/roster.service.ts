@@ -1,4 +1,6 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { CONFIG } from '../core/config.js';
+import type { AppConfig } from '../core/config.js';
 import { DB } from '../core/db.js';
 import type { Db } from '../core/db.js';
 import { BALANCE_SOURCE, PRICE_SOURCE } from '../core/sources.js';
@@ -6,7 +8,9 @@ import type { BalanceSource, PriceSource } from '../core/sources.js';
 import { parseCaptaincy } from '../domain/captaincy.js';
 import type { AuthUser, FormationChangeDto, RosterDto } from '../domain/dto.js';
 import { parseFormation, remapFormation } from '../domain/formation.js';
-import { DEFAULT_FORMATION, rosterShape } from '../domain/sport.js';
+import { counts } from '../domain/holdings.js';
+import { lineupFromHoldings } from '../domain/seed-lineup.js';
+import { DEFAULT_FORMATION, rosterShape, slotAccepts, slotTierLabel } from '../domain/sport.js';
 import type { SportMode } from '../domain/sport.js';
 import { LeagueService } from '../league/league.service.js';
 import { ManagersService } from '../managers/managers.service.js';
@@ -24,6 +28,7 @@ interface RosterRow {
 export class RosterService {
   constructor(
     @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(BALANCE_SOURCE) private readonly balances: BalanceSource,
     @Inject(PRICE_SOURCE) private readonly prices: PriceSource,
     private readonly xstocks: XStocksService,
@@ -47,8 +52,12 @@ export class RosterService {
       this.league.standing(user.id, mode),
       this.general.sessionFor(user.id, mode),
     ]);
-    const held = [...balances].filter(([mint, amount]) => stocks.has(mint) && amount > 0);
-    const priced = await this.prices.getPrices(held.map(([mint]) => mint));
+    const owned = [...balances].filter(([mint, amount]) => stocks.has(mint) && amount > 0);
+    const priced = await this.prices.getPrices([...new Set([...owned.map(([mint]) => mint), ...mints])]);
+    // Dust (a few cents of a stock) isn't a holding: it can't sit on the bench.
+    const held = owned.filter(([mint, amount]) =>
+      counts(amount, priced.get(mint)?.usdPrice, this.config.minHoldingUsd),
+    );
     const bySlot = new Map(slots.map((s) => [s.slot_index, s]));
     const started = new Set(mints);
 
@@ -80,7 +89,7 @@ export class RosterService {
               stock: this.xstocks.toDto(row, priced.get(mint)),
               balance,
               eligibleSlots: shape.flatMap((position, i) =>
-                !position.tier || position.tier === row.tier ? [i] : [],
+                slotAccepts(position, row.tier) ? [i] : [],
               ),
             },
           ];
@@ -102,15 +111,23 @@ export class RosterService {
 
     const stock = (await this.xstocks.byMint()).get(mint);
     if (!stock) throw new BadRequestException('Unsupported token');
-    if (position.tier && position.tier !== stock.tier) {
+    if (!slotAccepts(position, stock.tier)) {
       throw new BadRequestException(
-        `${stock.symbol} can't play ${position.label}: it needs a ${position.tier} stock`,
+        `${stock.symbol} can't play ${position.label}: it needs a ${slotTierLabel(position)} stock`,
       );
     }
 
     const balances = await this.balances.getBalances(user.walletAddress, { fresh: true });
-    if ((balances.get(mint) ?? 0) <= 0) {
+    const amount = balances.get(mint) ?? 0;
+    if (amount <= 0) {
       throw new BadRequestException(`You do not hold ${stock.symbol}`);
+    }
+    const price = (await this.prices.getPrices([mint])).get(mint)?.usdPrice;
+    if (!counts(amount, price, this.config.minHoldingUsd)) {
+      throw new BadRequestException(
+        `You hold only about $${(amount * (price ?? 0)).toFixed(2)} of ${stock.symbol}. ` +
+          `A stock needs to be worth at least $${this.config.minHoldingUsd} in your wallet to play.`,
+      );
     }
 
     const slots = await this.slotsOf(roster.id);
@@ -148,6 +165,55 @@ export class RosterService {
         on: stock.symbol,
       });
     }
+    return this.getRoster(user, mode);
+  }
+
+  /**
+   * Takes a pick off, leaving its position empty; the stock stays in the
+   * wallet (on the bench). While the pick is still scoring this is a
+   * substitution like any other, so pulling a falling stock can't beat
+   * swapping one in; a pick that's no longer held (sold, or under the minimum)
+   * comes off free. An armband on the slot moves: the captain's passes to the
+   * vice-captain, the vice-captain's is dropped. Takes effect from the next tick.
+   */
+  async clearSlot(user: AuthUser, mode: SportMode, slotIndex: number): Promise<RosterDto> {
+    const roster = await this.ensure(user.id, mode);
+    const slot = (await this.slotsOf(roster.id)).find((s) => s.slot_index === slotIndex);
+    if (!slot) throw new BadRequestException('That position is already empty');
+
+    const [balances, prices] = await Promise.all([
+      this.balances.getBalances(user.walletAddress, { fresh: true }),
+      this.prices.getPrices([slot.token_mint]),
+    ]);
+    const stillScoring = counts(
+      balances.get(slot.token_mint) ?? 0,
+      prices.get(slot.token_mint)?.usdPrice,
+      this.config.minHoldingUsd,
+    );
+
+    let captainSlot = roster.captain_slot;
+    let viceCaptainSlot = roster.vice_captain_slot;
+    if (captainSlot === slotIndex) {
+      captainSlot = viceCaptainSlot;
+      viceCaptainSlot = null;
+    } else if (viceCaptainSlot === slotIndex) {
+      viceCaptainSlot = null;
+    }
+
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .deleteFrom('roster_slots')
+        .where('roster_id', '=', roster.id)
+        .where('slot_index', '=', slotIndex)
+        .execute();
+      await trx
+        .updateTable('rosters')
+        .set({ captain_slot: captainSlot, vice_captain_slot: viceCaptainSlot })
+        .where('id', '=', roster.id)
+        .execute();
+    });
+
+    if (stillScoring) await this.general.chargeSubstitution(user.id, mode);
     return this.getRoster(user, mode);
   }
 
@@ -235,6 +301,65 @@ export class RosterService {
       .set({ captain_slot: captainSlot, vice_captain_slot: viceCaptainSlot })
       .where('id', '=', roster.id)
       .execute();
+    return this.getRoster(user, mode);
+  }
+
+  /**
+   * "Use what I hold": fills an empty team from the stocks the wallet
+   * already holds, with the formation that fields the most of them and the
+   * armbands on the most valuable picks (`lineupFromHoldings`). Only for a
+   * team with no players yet, so it never overrides the Manager's own picks;
+   * filling empty slots is never charged.
+   */
+  async fillFromHoldings(user: AuthUser, mode: SportMode): Promise<RosterDto> {
+    const roster = await this.ensure(user.id, mode);
+    if ((await this.slotsOf(roster.id)).length > 0) {
+      throw new BadRequestException('Your team already has players. Change them on the draft board.');
+    }
+
+    const [stocks, balances] = await Promise.all([
+      this.xstocks.byMint(),
+      this.balances.getBalances(user.walletAddress, { fresh: true }),
+    ]);
+    // The benchmark can't beat itself, so it would never score.
+    const held = [...balances].filter(
+      ([mint, amount]) => amount > 0 && stocks.has(mint) && mint !== this.config.benchmarkMint,
+    );
+    const prices = await this.prices.getPrices(held.map(([mint]) => mint));
+    const holdings = held
+      .filter(([mint, balance]) => counts(balance, prices.get(mint)?.usdPrice, this.config.minHoldingUsd))
+      .map(([mint, balance]) => {
+      const stock = this.xstocks.toDto(stocks.get(mint)!, prices.get(mint));
+      return { stock, balance, valueUsd: balance * stock.priceUsd, starting: false };
+    });
+
+    const derived = lineupFromHoldings(mode, holdings);
+    if (derived.lineup.length === 0) {
+      throw new BadRequestException("None of the stocks you hold can play yet. Buy one to start your team.");
+    }
+
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('rosters')
+        .set({
+          formation: derived.formation,
+          captain_slot: derived.captainSlot,
+          vice_captain_slot: derived.viceCaptainSlot,
+        })
+        .where('id', '=', roster.id)
+        .execute();
+      await trx
+        .insertInto('roster_slots')
+        .values(
+          derived.lineup.map((slot) => ({
+            roster_id: roster.id,
+            slot_index: slot.slotIndex,
+            position_label: slot.positionLabel,
+            token_mint: slot.stock!.mint,
+          })),
+        )
+        .execute();
+    });
     return this.getRoster(user, mode);
   }
 

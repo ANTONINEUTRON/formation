@@ -1,12 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { CLOCK } from '../core/clock.js';
 import type { Clock } from '../core/clock.js';
 import { DB } from '../core/db.js';
 import type { Db } from '../core/db.js';
 import type { LeaderboardEntryDto } from '../domain/dto.js';
-import { ALL_TIME, parseLeaguePeriod } from '../domain/league-period.js';
+import { CALENDAR } from '../domain/calendar.js';
+import type { GameCalendar } from '../domain/calendar.js';
+import { parseLeaguePeriod, SEASON } from '../domain/league-period.js';
 import type { LeaguePeriod } from '../domain/league-period.js';
 import type { SportMode } from '../domain/sport.js';
+import { SKILL_MIN_WEEKS } from '../scoring/engine/skill.js';
 
 const BOARD_SIZE = 100;
 
@@ -40,6 +44,7 @@ export class LeagueService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(CALENDAR) private readonly calendar: GameCalendar,
   ) {}
 
   /**
@@ -51,17 +56,25 @@ export class LeagueService {
   async leaderboard(
     mode: SportMode,
     currentUserId?: string,
-    query: PeriodQuery | LeaguePeriod = ALL_TIME,
+    query: PeriodQuery | LeaguePeriod = SEASON,
   ): Promise<LeaderboardEntryDto[]> {
     const period =
       'kind' in query
         ? query
-        : parseLeaguePeriod(query.period, query.from, query.to, this.clock.date());
+        : parseLeaguePeriod(query.period, query.from, query.to, this.clock.date(), this.calendar);
     const today = await this.todayPoints(mode);
-    const tallies =
-      period.from === null && period.to === null
-        ? await this.allTimeTallies(mode, today)
-        : await this.periodTallies(mode, period, today);
+    // The season board reads the running totals; every other period, career
+    // (all time) included, is a sum over the ledger.
+    const [tallies, skill] = await Promise.all([
+      period.kind === 'season'
+        ? this.seasonTallies(mode, today)
+        : period.kind === 'skill'
+          ? this.skillTallies(mode, today)
+          : period.kind === 'all_time'
+            ? this.careerTallies(mode, today)
+            : this.periodTallies(mode, period, today),
+      this.skillRatings(mode),
+    ]);
 
     const entries = tallies
       .sort((a, b) => b.points - a.points)
@@ -70,19 +83,65 @@ export class LeagueService {
         ...tally,
         rank: i + 1,
         isCurrentUser: tally.userId === currentUserId,
+        skill: skill.get(tally.userId) ?? null,
       }));
 
     if (currentUserId && !entries.some((e) => e.isCurrentUser)) {
       const mine = tallies.findIndex((t) => t.userId === currentUserId);
       if (mine >= 0) {
-        entries.push({ ...tallies[mine], rank: mine + 1, isCurrentUser: true });
+        entries.push({
+          ...tallies[mine],
+          rank: mine + 1,
+          isCurrentUser: true,
+          skill: skill.get(currentUserId) ?? null,
+        });
       }
     }
     return entries;
   }
 
-  /** Running totals, which every tick has already banked into. */
-  private async allTimeTallies(
+  /**
+   * The Skill board: ranked by skill rating, which never resets, for players
+   * with enough weeks behind them. The "points" column carries the rating.
+   */
+  private async skillTallies(mode: SportMode, today: Map<string, number>): Promise<Tally[]> {
+    const [rows, streaks] = await Promise.all([
+      this.db
+        .selectFrom('skill_ratings')
+        .innerJoin('users', 'users.id', 'skill_ratings.user_id')
+        .select([
+          'skill_ratings.user_id as user_id',
+          'skill_ratings.rating as rating',
+          'users.username as username',
+          'users.wallet_address as wallet_address',
+        ])
+        .where('skill_ratings.sport_mode', '=', mode)
+        .where('skill_ratings.weeks', '>=', SKILL_MIN_WEEKS)
+        .orderBy('skill_ratings.rating', 'desc')
+        .execute(),
+      this.streaks(mode),
+    ]);
+    return rows.map((row) => ({
+      userId: row.user_id,
+      username: row.username,
+      walletAddress: row.wallet_address,
+      points: row.rating,
+      todayPoints: today.get(row.user_id) ?? 0,
+      streak: streaks.get(row.user_id) ?? 0,
+    }));
+  }
+
+  private async skillRatings(mode: SportMode): Promise<Map<string, number>> {
+    const rows = await this.db
+      .selectFrom('skill_ratings')
+      .select(['user_id', 'rating'])
+      .where('sport_mode', '=', mode)
+      .execute();
+    return new Map(rows.map((r) => [r.user_id, r.rating]));
+  }
+
+  /** This season's running totals, which every tick has already banked into. */
+  private async seasonTallies(
     mode: SportMode,
     today: Map<string, number>,
   ): Promise<Tally[]> {
@@ -92,11 +151,12 @@ export class LeagueService {
       .select([
         'classic_scores.user_id as user_id',
         'classic_scores.total_points as total_points',
-        'classic_scores.streak as streak',
+        this.streak(),
         'users.username as username',
         'users.wallet_address as wallet_address',
       ])
       .where('classic_scores.sport_mode', '=', mode)
+      .where('users.suspended_at', 'is', null)
       .orderBy('classic_scores.total_points', 'desc')
       .limit(BOARD_SIZE)
       .execute();
@@ -106,6 +166,47 @@ export class LeagueService {
       username: row.username,
       walletAddress: row.wallet_address,
       points: row.total_points,
+      todayPoints: today.get(row.user_id) ?? 0,
+      streak: row.streak,
+    }));
+  }
+
+  /**
+   * A whole career: this season's running total plus every finished season.
+   * Read from the totals rather than the ledger, so players whose points were
+   * never banked tick by tick (the demo players) are on it too.
+   */
+  private async careerTallies(mode: SportMode, today: Map<string, number>): Promise<Tally[]> {
+    const rows = await this.db
+      .selectFrom('classic_scores')
+      .innerJoin('users', 'users.id', 'classic_scores.user_id')
+      .leftJoin(
+        (eb) =>
+          eb
+            .selectFrom('season_results')
+            .select((s) => ['user_id', s.fn.sum<string>('points').as('points')])
+            .where('sport_mode', '=', mode)
+            .groupBy('user_id')
+            .as('past'),
+        (join) => join.onRef('past.user_id', '=', 'classic_scores.user_id'),
+      )
+      .select([
+        'classic_scores.user_id as user_id',
+        'classic_scores.total_points as total_points',
+        this.streak(),
+        'past.points as past_points',
+        'users.username as username',
+        'users.wallet_address as wallet_address',
+      ])
+      .where('classic_scores.sport_mode', '=', mode)
+      .where('users.suspended_at', 'is', null)
+      .execute();
+
+    return rows.map((row) => ({
+      userId: row.user_id,
+      username: row.username,
+      walletAddress: row.wallet_address,
+      points: Math.round((row.total_points + Number(row.past_points ?? 0)) * 10) / 10,
       todayPoints: today.get(row.user_id) ?? 0,
       streak: row.streak,
     }));
@@ -127,6 +228,7 @@ export class LeagueService {
         eb.fn.sum<string>('points_ledger.points').as('points'),
       ])
       .where('points_ledger.sport_mode', '=', mode)
+      .where('users.suspended_at', 'is', null)
       .groupBy(['points_ledger.user_id', 'users.username', 'users.wallet_address']);
 
     if (period.from) query = query.where('points_ledger.at', '>=', period.from);
@@ -163,27 +265,47 @@ export class LeagueService {
   private async streaks(mode: SportMode): Promise<Map<string, number>> {
     const rows = await this.db
       .selectFrom('classic_scores')
-      .select(['user_id', 'streak'])
-      .where('sport_mode', '=', mode)
+      .innerJoin('users', 'users.id', 'classic_scores.user_id')
+      .select(['classic_scores.user_id as user_id', this.streak()])
+      .where('classic_scores.sport_mode', '=', mode)
       .execute();
     return new Map(rows.map((r) => [r.user_id, r.streak]));
+  }
+
+  /**
+   * The streak shown on boards and profiles: days in a row the Manager has
+   * opened the app (users.visit_streak), or 0 once a day has been missed,
+   * judged in their own time zone. Seeds never visit, so they keep the
+   * streak they were seeded with. Needs `users` and `classic_scores` joined.
+   */
+  private streak() {
+    const now = this.clock.date();
+    return sql<number>`case
+      when users.is_seed then classic_scores.streak
+      when users.last_visit_day >= ((${now}::timestamptz at time zone coalesce(
+        (select p.time_zone from push_preferences p where p.user_id = users.id), 'UTC'))::date - 1)
+        then users.visit_streak
+      else 0 end`.as('streak');
   }
 
   /** The user's all-time points, streak and rank, or null if they haven't drafted. */
   async standing(userId: string, mode: SportMode): Promise<Standing | null> {
     const row = await this.db
       .selectFrom('classic_scores')
-      .select(['total_points', 'streak'])
-      .where('user_id', '=', userId)
-      .where('sport_mode', '=', mode)
+      .innerJoin('users', 'users.id', 'classic_scores.user_id')
+      .select(['classic_scores.total_points as total_points', this.streak()])
+      .where('classic_scores.user_id', '=', userId)
+      .where('classic_scores.sport_mode', '=', mode)
       .executeTakeFirst();
     if (!row) return null;
 
     const ahead = await this.db
       .selectFrom('classic_scores')
+      .innerJoin('users', 'users.id', 'classic_scores.user_id')
       .select((eb) => eb.fn.countAll<number>().as('count'))
-      .where('sport_mode', '=', mode)
-      .where('total_points', '>', row.total_points)
+      .where('classic_scores.sport_mode', '=', mode)
+      .where('classic_scores.total_points', '>', row.total_points)
+      .where('users.suspended_at', 'is', null)
       .executeTakeFirst();
 
     return {

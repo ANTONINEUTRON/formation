@@ -1,5 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:formation/domain/entity/notification.dart';
+import 'package:formation/features/assistant_manager/domain/assistant_models.dart';
+import 'package:formation/features/feedback/domain/feedback.dart';
 import 'package:formation/features/shared/domain/models.dart';
+
+/// How one buy in [FormationRepository.executeSwaps] went: [error] is null
+/// when it landed.
+typedef SwapOutcome = ({SwapQuote quote, String? error});
 
 /// Everything the Formation UI needs, independent of where it comes from.
 ///
@@ -23,6 +31,10 @@ abstract class FormationRepository {
   /// Puts [stock] into slot [slotIndex], using the wallet's real balance.
   Future<Roster> fillSlot(SportMode mode, int slotIndex, XStock stock);
 
+  /// Takes a pick off, leaving its position empty; the stock stays in the
+  /// wallet. Counts as a substitution while the pick is still scoring.
+  Future<Roster> clearSlot(SportMode mode, int slotIndex);
+
   /// Football only: changes shape. Picks that no longer fit come off the team
   /// and are returned as `dropped`.
   Future<FormationChange> setFormation(SportMode mode, String formation);
@@ -30,10 +42,17 @@ abstract class FormationRepository {
   /// Football and basketball: the captain scores a multiplier.
   Future<Roster> setCaptaincy(SportMode mode, {int? captainSlot, int? viceCaptainSlot});
 
-  /// Standings for [mode] over [period], defaulting to the all-time board.
+  /// The signed-in player's match week result card for [mode]: this week
+  /// (live until Friday full time) or a past [week].
+  Future<MatchWeekResult> getMatchWeekResult(SportMode mode, {int? week});
+
+  /// The Assistant Manager's portfolio health card for this match week.
+  Future<PortfolioHealth> getPortfolioHealth(SportMode mode);
+
+  /// Standings for [mode] over [period], defaulting to this season.
   Future<List<LeaderboardEntry>> getLeaderboard(
     SportMode mode, {
-    LeaguePeriod period = const LeaguePeriod.allTime(),
+    LeaguePeriod period = const LeaguePeriod.season(),
   });
 
   /// Tokens this server accepts as payment, for the amount field's picker.
@@ -48,6 +67,22 @@ abstract class FormationRepository {
 
   /// Buys the quoted stock. Returns the number of shares received.
   Future<double> executeSwap(SwapQuote quote);
+
+  /// Executes several buys with one wallet approval (or as few as the wallet
+  /// allows). Each quote gets its own outcome: a buy that fails, before or
+  /// after signing, doesn't stop the others. Throws only if nothing could be
+  /// signed at all (the Manager declined, or no wallet answered).
+  Future<List<SwapOutcome>> executeSwaps(List<SwapQuote> quotes);
+
+  /// "Use what I hold": fills an empty [mode] team from the wallet's own
+  /// stocks, with the formation and armbands chosen for them.
+  Future<Roster> fillFromHoldings(SportMode mode);
+
+  /// Quotes selling [shares] of a held [stock] for USDC.
+  Future<SellQuote> getSellQuote(XStock stock, double shares);
+
+  /// Sells the quoted shares. Returns the USDC expected.
+  Future<double> executeSell(SellQuote quote);
 
   // ── Leagues (custom leagues and PvP duels are the same object) ───────────
 
@@ -86,6 +121,10 @@ abstract class FormationRepository {
   /// Another player's profile, lineup and holdings for [mode].
   Future<Manager> getManager(String userId, SportMode mode);
 
+  /// The same profile without signing in, for a guest who opened a shared
+  /// link before connecting a wallet.
+  Future<Manager> getManagerAsGuest(String userId, SportMode mode);
+
   /// Follows or unfollows a manager. Returns the new state.
   Future<bool> setFollowing(String userId, {required bool following});
 
@@ -99,6 +138,67 @@ abstract class FormationRepository {
   Future<void> markNotificationRead(String id);
 
   Future<void> markAllNotificationsRead();
+
+  /// Registers this device's FCM token so the Manager's notifications push.
+  Future<void> registerPushDevice({required String token, required String platform, String? timeZone});
+
+  Future<void> unregisterPushDevice(String token);
+
+  Future<PushSettings> getPushSettings();
+
+  /// Updates whichever of these are given.
+  Future<PushSettings> savePushSettings({
+    Map<String, bool>? categories,
+    bool? quietEnabled,
+    int? quietStart,
+    int? quietEnd,
+    String? timeZone,
+  });
+
+  // ── Assistant Manager ──────────────────────────────────────────────────────
+
+  /// The chosen character (null until picked), the presets, and credits.
+  Future<AssistantProfile> getAssistant();
+
+  Future<AssistantProfile> setAssistantCharacter(String characterId);
+
+  /// One reply to the conversation so far. Costs a credit; throws a
+  /// [ValidationException] with [outOfCreditsCode] when there are none.
+  Future<AssistantReply> askAssistant(AssistantContext context, List<AssistantMessage> messages);
+
+  /// The Assistant Manager drafts a complete squad for [mode], paid from the
+  /// credit balance ([AssistantProfile.squadDraftCredits]); refunded if it fails.
+  Future<StarterSquad> draftStarterSquad(SportMode mode, {required double budgetUsd, String? style});
+
+  /// Draws a custom Assistant Manager from [photo], with the voice of the
+  /// preset [personality]. Free the first time, then credits. The photo isn't
+  /// kept. Returns the credit balance after.
+  Future<int> createAvatar({
+    required Uint8List photo,
+    required String mimeType,
+    required String personality,
+    String? name,
+  });
+
+  /// The Manager's own custom avatar in [pose].
+  Future<Uint8List> avatarImage(AssistantPose pose);
+
+  /// Sends feedback, with an optional 1-5 [rating] and [screenshot]. Replies
+  /// go to the Manager's profile email, read on the server.
+  Future<void> sendFeedback({
+    required FeedbackKind kind,
+    required String message,
+    int? rating,
+    Uint8List? screenshot,
+    String? screenshotMime,
+  });
+
+  /// Prices [pack] in SKR at the live rate, held for a couple of minutes.
+  Future<CreditQuote> quoteCredits(CreditPack pack);
+
+  /// Pays for [quote] from the wallet (the Manager signs) and returns the new
+  /// credit balance once the payment is confirmed on-chain.
+  Future<int> buyCredits(CreditQuote quote);
 
   // ── Demo controls (debug builds only) ─────────────────────────────────────
 

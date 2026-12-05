@@ -1,33 +1,35 @@
 {
-  "id": "3869f765-94f7-42fd-9863-e81be2109542",
+  "id": "32e6c176-940b-4924-959c-94a358e5e560",
   "name": "Alice vs Bob",
   "mode": "football",
   "visibility": "private",
-  "joinCode": "24E0532E",
-  "startsAt": "2026-01-05T12:31:00.000Z",
-  "endsAt": "2026-01-05T13:31:00.000Z",
+  "joinCode": "D5BB9123",
+  "startsAt": "2026-01-06T15:31:00.000Z",
+  "endsAt": "2026-01-06T16:31:00.000Z",
   "status": "final",
   "maxMembers": 2,
   "memberCount": 2,
-  "createdBy": "8Fpu…Npwe",
+  "createdBy": "FQGE_PvtQ",
   "joined": true,
   "joinable": false,
   "standings": [
     {
       "rank": 1,
-      "userId": "02d846d8-e120-43d7-91cf-af115d2ae740",
-      "username": "E35o…Dtpy",
-      "walletAddress": "E35odQRccHq4Q4a7BECzAtASHkh6ZWDC2vRVYV8JDtpy",
+      "userId": "90b0b41d-7c5b-47c9-be4a-dfdda9078e8b",
+      "username": "CVdg_DzZ1",
+      "walletAddress": "CVdgHFRTaa65FJWLnxgk7y72FEcWLdetYWMbc6ysDzZ1",
       "points": 24,
       "isCurrentUser": false
     },
     {
       "rank": 2,
-      "userId": "6ee80ad1-8c71-47ad-9e35-1d420979c6f6",
-      "username": "8Fpu…Npwe",
-      "walletAddress": "8FpuAo12GSsozATD2Y8fSccF9zhUt6p2yJGNsEZkNpwe",
+      "userId": "6a3de6be-cd49-4776-a013-04e0913a3254",
+      "username": "FQGE_PvtQ",
+      "walletAddress": "FQGEVM2nVxeG2knrAjDnGqv1yM9mRec49LEaWPe5PvtQ",
       "points": 21,
       "isCurrentUser": true
     }
-  ]
+  ],
+  "fixtures": [],
+  "table": []
 }

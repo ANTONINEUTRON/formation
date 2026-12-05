@@ -13,16 +13,40 @@ export interface UsersTable {
   /** Private. Never exposed through ManagerDto or any public endpoint. */
   email: string | null;
   is_seed: Generated<boolean>;
+  /** Free starter-squad drafts used: two allowed (draft + one regenerate). */
+  starter_drafts: Generated<number>;
   created_at: Timestamp;
+  /** Last authenticated request, touched at most hourly (auth/session.service.ts). */
+  last_seen_at: Timestamp | null;
+  /** Set while suspended: sign-in is refused and scoring and boards skip them. */
+  suspended_at: Timestamp | null;
+  suspended_reason: string | null;
+  /** Set when the account was deleted and anonymised on request. */
+  deleted_at: Timestamp | null;
+  /** Days in a row they opened the app (domain/visit-streak.ts). */
+  visit_streak: Generated<number>;
+  best_visit_streak: Generated<number>;
+  /** Their last visit, as a day in their own time zone. */
+  last_visit_day: ColumnType<string | null, string | null | undefined, string | null>;
 }
+
+export type StockIssuer = 'xstocks' | 'backpack';
 
 export interface XStocksTable {
   mint: string;
   symbol: string;
   company_name: string;
-  tier: 'blue_chip' | 'stable' | 'balanced' | 'growth' | 'momentum';
+  tier: 'blue_chip' | 'balanced' | 'momentum';
+  /** 'formula' when the season's tier run set it; 'manual' is never overwritten by it. */
+  tier_source: Generated<'formula' | 'manual'>;
   decimals: Generated<number>;
   logo_url: string | null;
+  /** Decides the benchmark (domain/assets.ts). */
+  asset_class: Generated<string>;
+  /** Overrides the curated sector map (domain/sectors.ts). */
+  sector: string | null;
+  /** Whose token it is: Backed's xStocks or Backpack Securities. */
+  issuer: Generated<StockIssuer>;
 }
 
 export interface RostersTable {
@@ -93,6 +117,12 @@ export interface GeneralEntriesTable {
     EntryBreakdown | string | null,
     EntryBreakdown | string | null
   >;
+  /** Base points each pick (by mint) has banked this session, for the cap. */
+  session_base: ColumnType<
+    Record<string, number>,
+    Record<string, number> | string | undefined,
+    Record<string, number> | string
+  >;
   updated_at: Timestamp;
 }
 
@@ -101,10 +131,12 @@ export interface PointsLedgerTable {
   id: Generated<string>;
   user_id: string;
   sport_mode: SportMode;
-  kind: 'alpha' | 'events' | 'substitution';
+  kind: 'alpha' | 'events' | 'substitution' | 'correction' | 'bonus';
   points: number;
   detail: ColumnType<unknown, unknown, unknown>;
   at: Timestamp;
+  /** The season [at] falls in (domain/calendar.ts). */
+  season: number | null;
 }
 
 /** Free-substitution allowance, counted per UTC day. */
@@ -136,7 +168,130 @@ export type NotificationKind =
   | 'league_settled'
   | 'league_joined'
   | 'new_follower'
-  | 'manager_move';
+  | 'manager_move'
+  | 'match_week'
+  | 'transfer_window'
+  | 'season_final'
+  | 'goal'
+  | 'streak'
+  | 'badge';
+
+export interface SeasonsTable {
+  number: number;
+  starts_at: Timestamp;
+  ends_at: Timestamp;
+  finalized_at: Timestamp | null;
+}
+
+export interface MatchWeeksTable {
+  number: number;
+  kick_off: Timestamp;
+  full_time: Timestamp;
+  kick_off_sent_at: Timestamp | null;
+  half_time_sent_at: Timestamp | null;
+  full_time_done_at: Timestamp | null;
+  transfer_window_sent_at: Timestamp | null;
+}
+
+export interface LiveEventsTable {
+  id: Generated<string>;
+  user_id: string;
+  sport_mode: SportMode;
+  session_start: Timestamp;
+  slot_index: number;
+  mint: string;
+  symbol: string;
+  code: string;
+  label: string;
+  points: number;
+  status: Generated<'provisional' | 'confirmed' | 'disallowed'>;
+  at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface WeeklyStatsTable {
+  user_id: string;
+  sport_mode: SportMode;
+  week: number;
+  points: number;
+  alpha: number;
+  picks: number;
+  picks_beating: number;
+  goals: Generated<number>;
+  clean_sheets: Generated<number>;
+  captain_points: number | null;
+  average_pick_points: number | null;
+}
+
+export interface SkillRatingsTable {
+  user_id: string;
+  sport_mode: SportMode;
+  rating: number;
+  weeks: number;
+  mean_alpha: number;
+  volatility: number;
+  hit_rate: number;
+  captain_rate: number | null;
+  updated_at: Timestamp;
+}
+
+export interface DeviceTokensTable {
+  token: string;
+  user_id: string;
+  platform: 'android' | 'ios' | 'web';
+  created_at: Timestamp;
+  last_seen_at: Timestamp;
+}
+
+export interface PushPreferencesTable {
+  user_id: string;
+  categories: ColumnType<Record<string, boolean>, Record<string, boolean> | string | undefined, Record<string, boolean> | string>;
+  quiet_enabled: Generated<boolean>;
+  quiet_start: Generated<number>;
+  quiet_end: Generated<number>;
+  time_zone: Generated<string>;
+  updated_at: Timestamp;
+}
+
+export interface PushLogTable {
+  id: Generated<string>;
+  user_id: string;
+  kind: string;
+  sent_at: Timestamp;
+}
+
+export interface SeasonResultsTable {
+  season: number;
+  user_id: string;
+  sport_mode: SportMode;
+  points: number;
+  rank: number;
+  players: number;
+}
+
+export interface BadgesTable {
+  id: Generated<string>;
+  user_id: string;
+  code: string;
+  label: string;
+  sport_mode: SportMode | null;
+  season: number | null;
+  week: number | null;
+  awarded_at: Timestamp;
+}
+
+export interface LeagueFixturesTable {
+  id: Generated<string>;
+  league_id: string;
+  week: number;
+  kick_off: Timestamp;
+  full_time: Timestamp;
+  home_id: string;
+  away_id: string | null;
+  home_points: number | null;
+  away_points: number | null;
+  status: Generated<'scheduled' | 'final'>;
+}
 
 /** A one-way subscription to another player's activity. */
 export interface FollowsTable {
@@ -172,6 +327,150 @@ export interface ClassicScoresTable {
   updated_at: Timestamp;
 }
 
+export interface AssistantProfilesTable {
+  user_id: string;
+  /** A preset id, or 'custom' for one drawn from the Manager's photo. */
+  character_id: string;
+  /** For 'custom': which preset's voice and leaning it borrows. */
+  personality: string | null;
+  custom_name: string | null;
+  free_avatar_used: Generated<boolean>;
+  updated_at: Timestamp;
+}
+
+export type FeedbackKind = 'bug' | 'idea' | 'other';
+export type FeedbackStatus = 'new' | 'read' | 'done';
+
+export interface FeedbackTable {
+  id: Generated<string>;
+  user_id: string;
+  kind: FeedbackKind;
+  rating: number | null;
+  message: string;
+  /** The profile email when it was sent; where a reply goes. */
+  reply_email: string | null;
+  app_version: string | null;
+  platform: string | null;
+  screenshot: Buffer | null;
+  screenshot_mime: string | null;
+  status: Generated<FeedbackStatus>;
+  created_at: Timestamp;
+}
+
+export interface AssistantAvatarsTable {
+  user_id: string;
+  pose: 'neutral' | 'thinking' | 'celebrating' | 'concerned';
+  mime: string;
+  image: Buffer;
+  created_at: Timestamp;
+}
+
+export interface AssistantCreditsTable {
+  user_id: string;
+  balance: Generated<number>;
+  trial_granted: Generated<boolean>;
+  updated_at: Timestamp;
+}
+
+export type CreditReason =
+  | 'opening'
+  | 'welcome'
+  | 'purchase'
+  | 'reply'
+  | 'html_view'
+  | 'news'
+  | 'squad_draft'
+  | 'avatar'
+  | 'refund'
+  | 'admin';
+
+export interface CreditLedgerTable {
+  id: Generated<number>;
+  user_id: string;
+  delta: number;
+  balance_after: number;
+  reason: CreditReason;
+  ref: string | null;
+  created_at: Generated<Timestamp>;
+}
+
+export interface AssistantUsageTable {
+  id: Generated<string>;
+  user_id: string;
+  sport_mode: SportMode;
+  credits: number;
+  tokens_in: Generated<number>;
+  tokens_out: Generated<number>;
+  succeeded: boolean;
+  created_at: Timestamp;
+}
+
+export interface CreditQuotesTable {
+  id: Generated<string>;
+  user_id: string;
+  pack_id: string;
+  credits: number;
+  usd: number;
+  skr_raw: number;
+  expires_at: Timestamp;
+  used_at: Timestamp | null;
+  created_at: Timestamp;
+}
+
+export interface CreditPurchasesTable {
+  signature: string;
+  user_id: string;
+  quote_id: string;
+  credits: number;
+  skr_raw: number;
+  usd: number;
+  created_at: Timestamp;
+}
+
+/** Every admin write (admin/audit.service.ts). */
+export interface AdminActionsTable {
+  id: Generated<string>;
+  /** Wallet address, or 'key' for the x-admin-key header. */
+  admin: string;
+  action: string;
+  target_user_id: string | null;
+  reason: string;
+  detail: ColumnType<unknown, unknown, unknown>;
+  created_at: Timestamp;
+}
+
+export interface WalletReadsTable {
+  user_id: string;
+  read_at: Timestamp;
+  total_usd: number;
+}
+
+export interface WalletHoldingsTable {
+  user_id: string;
+  mint: string;
+  amount: number;
+  usd_value: number | null;
+  read_at: Timestamp;
+}
+
+export interface PlatformSnapshotsTable {
+  taken_at: Timestamp;
+  managers: number;
+  wallets_read: number;
+  total_usd: number;
+  by_mint: ColumnType<
+    Record<string, { amount: number; usd: number | null }>,
+    string,
+    string
+  >;
+}
+
+export interface RpcUsageTable {
+  day: ColumnType<Date, Date | string, Date | string>;
+  source: 'job' | 'manual';
+  calls: Generated<number>;
+}
+
 export interface Database {
   users: UsersTable;
   xstocks: XStocksTable;
@@ -187,6 +486,30 @@ export interface Database {
   league_members: LeagueMembersTable;
   notifications: NotificationsTable;
   follows: FollowsTable;
+  assistant_profiles: AssistantProfilesTable;
+  assistant_credits: AssistantCreditsTable;
+  credit_ledger: CreditLedgerTable;
+  assistant_usage: AssistantUsageTable;
+  credit_quotes: CreditQuotesTable;
+  credit_purchases: CreditPurchasesTable;
+  assistant_avatars: AssistantAvatarsTable;
+  feedback: FeedbackTable;
+  seasons: SeasonsTable;
+  match_weeks: MatchWeeksTable;
+  season_results: SeasonResultsTable;
+  badges: BadgesTable;
+  league_fixtures: LeagueFixturesTable;
+  live_events: LiveEventsTable;
+  weekly_stats: WeeklyStatsTable;
+  skill_ratings: SkillRatingsTable;
+  device_tokens: DeviceTokensTable;
+  push_preferences: PushPreferencesTable;
+  push_log: PushLogTable;
+  admin_actions: AdminActionsTable;
+  wallet_reads: WalletReadsTable;
+  wallet_holdings: WalletHoldingsTable;
+  platform_snapshots: PlatformSnapshotsTable;
+  rpc_usage: RpcUsageTable;
 }
 
 export type User = Selectable<UsersTable>;

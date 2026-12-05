@@ -6,6 +6,8 @@ import 'package:formation/core/extensions/context_extensions.dart';
 import 'package:formation/core/route/app_route.dart';
 import 'package:formation/core/theme/theme.dart';
 import 'package:formation/core/widgets/loading_indicator.dart';
+import 'package:formation/features/feedback/ui/feedback_sheet.dart';
+import 'package:formation/features/notifications/ui/widgets/push_settings_sheet.dart';
 import 'package:formation/features/profile/ui/cubits/profile_cubit.dart';
 import 'package:formation/features/profile/ui/cubits/profile_state.dart';
 import 'package:formation/features/profile/ui/widgets/action_tile.dart';
@@ -20,6 +22,7 @@ import 'package:formation/features/wallet/ui/cubits/wallet_cubit.dart';
 import 'package:formation/features/wallet/ui/cubits/wallet_state.dart';
 import 'package:formation/features/wallet/ui/widgets/connect_wallet_view.dart';
 import 'package:formation/features/wallet/ui/widgets/connected_wallet_view.dart';
+import 'package:formation/features/wallet/ui/widgets/fund_wallet_sheet.dart';
 import 'package:formation/gen/assets.gen.dart';
 
 /// Profile: record across sports, wallet and balances.
@@ -107,7 +110,9 @@ class ProfilePage extends StatelessWidget {
                 return ConnectWalletView(
                   isLoading: walletState.isLoading,
                   error: walletState.error,
-                  onConnect: () => context.read<WalletCubit>().connectWallet(),
+                  wallets: walletState.wallets,
+                  onConnect: (name) =>
+                      context.read<WalletCubit>().connectWallet(walletName: name),
                 );
               },
             ),
@@ -142,6 +147,14 @@ class ProfilePage extends StatelessWidget {
                       assetImage: Assets.icons.usdc,
                       color: const Color(0xFF2775CA),
                     ),
+                    const SizedBox(height: 8),
+                    TokenBalance(
+                      symbol: 'SKR',
+                      name: 'Seeker',
+                      balance: bal('SKR', 2),
+                      assetImage: Assets.icons.seeker,
+                      color: AppColors.primary,
+                    ),
                   ],
                 );
               },
@@ -151,9 +164,29 @@ class ProfilePage extends StatelessWidget {
             SectionHeader(title: 'Account'),
             const SizedBox(height: 12),
             ActionTile(
-              icon: Icons.receipt_long_outlined,
-              title: 'Transaction history',
-              onTap: () => context.router.push(const TransactionHistoryRoute()),
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'Add money to your wallet',
+              onTap: () => FundWalletSheet.show(context),
+            ),
+            // Transaction history is hidden until it reads real on-chain data.
+            ActionTile(
+              icon: Icons.menu_book_outlined,
+              title: 'How to play',
+              onTap: () => context.router.push(HowToPlayRoute()),
+            ),
+            ActionTile(
+              icon: Icons.notifications_active_outlined,
+              title: 'Push notifications',
+              onTap: () => PushSettingsSheet.show(context),
+            ),
+            ActionTile(
+              icon: Icons.feedback_outlined,
+              title: 'Send feedback',
+              onTap: () => FeedbackSheet.show(
+                context,
+                repository: context.read<FormationRepository>(),
+                replyEmail: context.read<ProfileCubit>().state.profile?.email,
+              ),
             ),
           ],
         ),
