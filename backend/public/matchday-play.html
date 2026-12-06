@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <style>
   :root {
     --bg: #0a1f13; --panel: #0f2a1a; --panel2: #143522; --line: #1f4630;
@@ -84,7 +85,7 @@
   .sb .clk { font: 700 13px Inter; color: var(--lime); background: #0a1f13; border-radius: 6px; padding: 2px 6px; }
   .subsbar { width: 100%; max-width: 440px; display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 12px; color: var(--muted); }
   .subsbar button { margin-left: auto; padding: 6px 12px; font-size: 13px; }
-  .stage { position: relative; width: 100%; max-width: 440px; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .stage { position: relative; width: 100%; max-width: 440px; flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
   canvas { width: 100%; touch-action: none; display: block; }
   .hint { text-align: center; padding: 8px 14px; min-height: 52px; color: var(--muted); font-size: 13px; }
   .hint b { color: var(--text); }
@@ -133,7 +134,7 @@
   </div>
   <div class="subsbar"><span id="mSubsInfo"></span><button class="ghost" id="mSubsBtn">Substitution</button></div>
   <div class="stage">
-    <canvas id="cv" width="360" height="480"></canvas>
+    <div id="game" style="position:relative;flex:1;min-height:0"></div>
     <div class="hint" id="mHint"></div>
     <div class="board" id="mBoard"></div>
     <div class="sheet" id="mSheet"></div>
@@ -148,6 +149,7 @@ import {
   freshSubs, subBlocked, substitute, swapBeforeKickoff, outOfPosition, playStars,
 } from './engine/moments.js';
 import { PLAY } from './config.js';
+import { createGame } from './game.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const $ = (s) => document.querySelector(s);
@@ -442,181 +444,14 @@ function finishRound(mine) {
   persist();
 }
 
-// ── Pitch rendering ─────────────────────────────────────────────────────────
-const cv = $('#cv'), ctx = cv.getContext('2d');
-const W = 360, H = 480, GOAL = { l: 112, r: 248, y: 46 };
-let scene = null;
-function fitCanvas() {
-  const dpr = window.devicePixelRatio || 1;
-  cv.width = W * dpr; cv.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
-function drawPitch() {
-  for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? '#1a472f' : '#17402a'; ctx.fillRect(0, i * 48, W, 48); }
-  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
-  ctx.strokeRect(70, GOAL.y, 220, 120); ctx.strokeRect(130, GOAL.y, 100, 44);
-  ctx.beginPath(); ctx.arc(180, GOAL.y + 120, 40, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0, GOAL.y); ctx.lineTo(W, GOAL.y); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(GOAL.l, GOAL.y - 26, GOAL.r - GOAL.l, 26);
-  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
-  for (let x = GOAL.l; x <= GOAL.r; x += 10) { ctx.beginPath(); ctx.moveTo(x, GOAL.y - 26); ctx.lineTo(x, GOAL.y); ctx.stroke(); }
-  for (let y = GOAL.y - 26; y <= GOAL.y; y += 8) { ctx.beginPath(); ctx.moveTo(GOAL.l, y); ctx.lineTo(GOAL.r, y); ctx.stroke(); }
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(GOAL.l, GOAL.y); ctx.lineTo(GOAL.l, GOAL.y - 26); ctx.lineTo(GOAL.r, GOAL.y - 26); ctx.lineTo(GOAL.r, GOAL.y); ctx.stroke();
-}
-
-function drawPerson(x, y, shirt, label, opts = {}) {
-  ctx.fillStyle = 'rgba(0,0,0,.28)';
-  ctx.beginPath(); ctx.ellipse(x, y + 14, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#1b1b1b'; ctx.fillRect(x - 6, y + 4, 4, 10); ctx.fillRect(x + 2, y + 4, 4, 10);
-  ctx.fillStyle = shirt;
-  ctx.beginPath(); ctx.roundRect(x - 10, y - 10, 20, 17, 6); ctx.fill();
-  if (opts.arms) { ctx.fillRect(x - 18, y - 9, 8, 5); ctx.fillRect(x + 10, y - 9, 8, 5); }
-  ctx.fillStyle = '#e0ac7e'; ctx.beginPath(); ctx.arc(x, y - 16, 6, 0, Math.PI * 2); ctx.fill();
-  if (opts.captain) { ctx.fillStyle = '#b8ff3c'; ctx.fillRect(x - 10, y - 6, 4, 6); }
-  if (label) {
-    ctx.font = '700 12px "Barlow Condensed", sans-serif';
-    const w = ctx.measureText(label).width + 10;
-    const ly = opts.labelAbove ? y - 40 : y + 18;
-    ctx.fillStyle = 'rgba(6,20,12,.85)'; ctx.beginPath(); ctx.roundRect(x - w / 2, ly, w, 16, 8); ctx.fill();
-    ctx.fillStyle = opts.labelColor || '#fff'; ctx.textAlign = 'center'; ctx.fillText(label, x, ly + 12);
-  }
-}
-
-function drawBall(x, y, r = 6) {
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x + 2, y + 4, r, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y, r * 0.35, 0, Math.PI * 2); ctx.fill();
-}
-
-/** Moves the keeper, defenders and ball to time [now] and runs the scene's checks. */
-function update(now) {
-  const s = scene;
-  if (!s) return;
-  const t = (now - s.t0) / 1000;
-  let kx = 180 + Math.sin(t * s.kw) * 34;
-  if (s.shot) {
-    const since = now - s.shot.at, from = s.shot.kx0;
-    const moved = Math.max(0, since - s.shot.delay) * s.shot.kspeed;
-    kx = from + Math.sign(s.shot.tx - from) * Math.min(Math.abs(s.shot.tx - from), moved);
-    const k = clamp(since / s.shot.T, 0, 1);
-    s.ball = { x: s.bx + (s.shot.tx - s.bx) * k, y: s.by + (s.shot.ty - s.by) * k, k };
-  }
-  s.kx = kx;
-  for (const d of s.defenders) d.x = d.x0 + Math.sin(t * d.w + d.ph) * d.amp;
-  s.onFrame?.(now);
-}
-
-function draw(now) {
-  const s = scene;
-  ctx.clearRect(0, 0, W, H);
-  drawPitch();
-  if (!s) return;
-  drawPerson(s.kx ?? 180, GOAL.y + 10, s.keeperShirt, s.keeperLabel, { arms: true });
-  for (const d of s.defenders) drawPerson(d.x, d.y, s.defShirt, null);
-  drawPerson(s.px, s.py, s.shirt, s.label, { captain: s.captain, labelColor: s.labelColor });
-  const b = s.shot && s.ball ? s.ball : { x: s.bx, y: s.by, k: 0 };
-  drawBall(b.x, b.y, 6 - 2 * b.k);
-  if (s.aim) {
-    ctx.strokeStyle = 'rgba(184,255,60,.8)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.moveTo(s.aim.x0, s.aim.y0); ctx.lineTo(s.aim.x, s.aim.y); ctx.stroke(); ctx.setLineDash([]);
-  }
-  if (s.timer) {
-    const left = clamp(1 - (now - s.t0) / s.timer, 0, 1);
-    ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(20, H - 12, W - 40, 5);
-    ctx.fillStyle = left > 0.3 ? '#b8ff3c' : '#ff4d5e'; ctx.fillRect(20, H - 12, (W - 40) * left, 5);
-  }
-}
-
-// Game logic runs on a timer so a match never stalls; drawing follows the screen.
-let ticker = null;
-function startLoop() {
-  clearInterval(ticker);
-  ticker = setInterval(() => { if (!$('#match').classList.contains('on')) clearInterval(ticker); update(performance.now()); }, 16);
-  const paint = (now) => { if ($('#match').classList.contains('on')) { draw(now); requestAnimationFrame(paint); } };
-  requestAnimationFrame(paint);
-}
-
-function newScene(ch, opts) {
-  const offset = ((ch.minute * 37) % 140) - 70;
-  const by = 220 + ch.distance * 210;
-  const bx = clamp(180 + offset * (0.5 + ch.distance), 70, 290);
-  const defenders = [];
-  for (let i = 0; i < ch.defenders; i++) {
-    const f = i ? 0.62 : 0.4;
-    defenders.push({ x0: bx + (180 - bx) * f + (i ? -16 : 16), y: by + (GOAL.y + 20 - by) * f, amp: 22, w: 1.2 + i * 0.5 + ch.quality, ph: ch.minute + i, x: 0 });
-  }
-  return { t0: performance.now(), bx, by, px: bx - 4, py: by + 22, defenders, kw: 1.2 + ch.keeper * 2.2, shot: null, aim: null, ...opts };
-}
-
-function checkFlight(s) {
-  if (!s.shot || s.shot.result) return;
-  const b = s.ball; if (!b) return;
-  for (const d of s.defenders) if (Math.hypot(b.x - d.x, b.y - (d.y - 4)) < 15) return (s.shot.result = 'blocked');
-  if (b.k >= 1) {
-    if (s.shot.over) return (s.shot.result = 'over');
-    if (s.shot.tx < GOAL.l + 3 || s.shot.tx > GOAL.r - 3) return (s.shot.result = 'wide');
-    return (s.shot.result = Math.abs(s.kx - s.shot.tx) < 21 ? 'saved' : 'goal');
-  }
-}
-
-function startShot(s, tx, power, sho, keeper) {
-  const dist = Math.hypot(tx - s.bx, GOAL.y - 6 - s.by);
-  const v = (0.35 + power * 0.35) * (0.8 + sho / 250);
-  s.shot = { at: performance.now(), tx, ty: GOAL.y - 6, T: dist / v, kx0: s.kx, delay: 60 + 260 * (1 - keeper), kspeed: 0.12 + 0.28 * keeper, over: power > 3.2, result: null };
-}
-
-/** One of our chances: the Manager swipes to shoot. */
-function ourChance(ch, player, keeper) {
-  return new Promise((resolve) => {
-    const s = newScene(ch, {
-      shirt: '#b8ff3c', labelColor: '#b8ff3c', label: `${player.symbol} ${pct(player.e, 1)}`, captain: player.captain,
-      keeperShirt: '#ff4d5e', keeperLabel: keeper.symbol, defShirt: '#ff4d5e', timer: 7000,
-    });
-    scene = s;
-    $('#mHint').innerHTML = `<b>${esc(player.symbol)}</b> (${ch.role}) is through${ch.defenders ? `, ${ch.defenders} defender${ch.defenders > 1 ? 's' : ''} to beat` : ' on goal'}. <b>Swipe up to shoot.</b>`;
-    let down = null, done = false;
-    const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height), t: performance.now() }; };
-    const finish = (res) => { if (done) return; done = true; cv.onpointerdown = cv.onpointermove = cv.onpointerup = null; resolve(res); };
-    cv.onpointerdown = (e) => { if (s.shot) return; down = pt(e); cv.setPointerCapture(e.pointerId); };
-    cv.onpointermove = (e) => { if (!down || s.shot) return; const p = pt(e); s.aim = { x0: s.bx, y0: s.by, x: s.bx + (p.x - down.x), y: s.by + (p.y - down.y) }; };
-    cv.onpointerup = (e) => {
-      if (!down || s.shot) return;
-      const p = pt(e), dx = p.x - down.x, dy = p.y - down.y, dt = Math.max(16, p.t - down.t);
-      down = null; s.aim = null;
-      if (dy > -20) { $('#mHint').innerHTML = 'Swipe <b>up</b>, toward the goal.'; return; }
-      const tx = s.bx + dx * ((GOAL.y - s.by) / dy);
-      const power = clamp(Math.hypot(dx, dy) / dt, 0.3, 4);
-      s.timer = 0;
-      startShot(s, tx, power, player.sho, ch.keeper);
-      $('#mHint').innerHTML = power > 3.2 ? 'Far too hard…' : power < 0.6 ? 'A soft one…' : '&nbsp;';
-    };
-    s.onFrame = (now) => {
-      if (!s.shot && s.timer && now - s.t0 > s.timer) return finish('gone');
-      checkFlight(s);
-      if (s.shot?.result) { const r = s.shot.result; s.onFrame = null; setTimeout(() => finish(r), 350); }
-    };
-  });
-}
-
-/** One of their chances: plays out by itself; our keeper's DEF counts. */
-function theirChance(ch, player, keeper, scores) {
-  return new Promise((resolve) => {
-    const s = newScene(ch, { shirt: '#ff4d5e', labelColor: '#ffb0b8', label: `${player.symbol} ${pct(player.e, 1)}`, keeperShirt: '#b8ff3c', keeperLabel: keeper.symbol, defShirt: '#b8ff3c' });
-    if (scores) s.defenders = [];
-    scene = s;
-    $('#mHint').innerHTML = `<b>${esc(player.symbol)}</b> breaks through for them… <b>${esc(keeper.symbol)}</b> in goal.`;
-    setTimeout(() => {
-      startShot(s, ch.minute % 2 ? GOAL.l + 18 : GOAL.r - 18, 2, player.sho, 0.5);
-      s.shot.kspeed = scores ? 0.03 : 0.6; s.shot.delay = scores ? 250 : 0;
-    }, 900);
-    s.onFrame = () => {
-      checkFlight(s);
-      if (s.shot?.result) { const r = scores ? 'goal' : (s.shot.result === 'goal' ? 'saved' : s.shot.result); s.onFrame = null; setTimeout(() => resolve(r), 350); }
-    };
-  });
-}
+// ── 3D match view ───────────────────────────────────────────────────────────
+let game = null;
+const ensureGame = () => (game ??= createGame($('#game')));
+/** Per-slot player info for the 3D view, with each player's chance numbers. */
+const info = (xi, thr) => xi.map((p, i) => {
+  const quality = chanceQuality(p, ROLES[i], thr);
+  return { ...p, role: ROLES[i], quality, keeper: chanceShape(quality).keeper };
+});
 
 async function showBoard(text, color, sub) {
   const b = $('#mBoard');
@@ -691,7 +526,10 @@ async function playMatch() {
   const lineupBefore = S.squad;
   const us = sideFor(0), them = sideFor(oppI);
   M.subs = freshSubs(); M.wantSub = false;
-  $('#match').classList.add('on'); $('#mFt').classList.remove('on'); $('#mSheet').classList.remove('on'); fitCanvas();
+  $('#match').classList.add('on'); $('#mFt').classList.remove('on'); $('#mSheet').classList.remove('on');
+  ensureGame();
+  const overview = () => game.overview(info(S.squad.xi, me.thr), info(them.xi, opp.thr));
+  overview();
   $('#mHome').textContent = homeIsMe ? me.name : opp.name;
   $('#mAway').textContent = homeIsMe ? opp.name : me.name;
   $('#mSubsBtn').onclick = () => { M.wantSub = true; subsInfo(); };
@@ -699,7 +537,6 @@ async function playMatch() {
   const g = { us: 0, them: 0 };
   const showScore = () => ($('#mScore').textContent = homeIsMe ? `${g.us} – ${g.them}` : `${g.them} – ${g.us}`);
   showScore();
-  startLoop();
   const timeline = [
     ...us.plan.chances.map((c) => ({ ...c, side: 'us' })),
     ...them.plan.chances.map((c) => ({ ...c, side: 'them' })),
@@ -709,31 +546,46 @@ async function playMatch() {
   const pause = async (minute, half) => { M.wantSub = false; subsInfo(); await subSheet(half, minute); };
   for (const ch of timeline) {
     if (!halfDone && ch.minute > 45) {
-      scene = null; await runClock(clock, 45); clock = 45; halfDone = true;
+      overview(); await runClock(clock, 45); clock = 45; halfDone = true;
       $('#mHint').textContent = 'Half-time.';
       await pause(45, true);
     }
-    scene = null;
+    overview();
     $('#mHint').textContent = '';
     await runClock(clock, ch.minute); clock = ch.minute;
     if (M.wantSub) await pause(ch.minute, false);
-    // The best player in the line right now takes the chance.
+    // The best player in the line right now starts the move; anyone can finish it.
     const ours = ch.side === 'us';
     const xi = ours ? S.squad.xi : them.xi, thr = ours ? me.thr : opp.thr;
     const slot = shooterFor(xi, ch.line, thr);
-    const player = xi[slot];
-    const quality = chanceQuality(player, ROLES[slot], thr);
-    const shape = { ...ch, ...chanceShape(quality), quality, role: ROLES[slot] };
-    const res = ours
-      ? await ourChance(shape, player, them.xi[0])
-      : await theirChance(shape, player, S.squad.xi[0], quality - keeperBonus(S.squad.xi) >= PLAY.simConvert);
+    const quality = chanceQuality(xi[slot], ROLES[slot], thr);
+    const shape = chanceShape(quality);
+    const keeperXi = ours ? them.xi : S.squad.xi;
+    $('#mHint').innerHTML = ours
+      ? `<b>${esc(xi[slot].symbol)}</b> on the ball. <b>Swipe</b> toward a teammate to pass, at goal to shoot. Pass to whoever is beating the market.`
+      : `<b>${esc(xi[slot].symbol)}</b> attacks for ${esc(opp.name)}. <b>${esc(keeperXi[0].symbol)}</b> in goal.`;
+    const out = await game.playChance({
+      attack: ours ? 'home' : 'away',
+      attackers: info(xi, thr),
+      defenders: info(keeperXi, ours ? opp.thr : me.thr),
+      startSlot: ours ? slot : ROLES.indexOf('MID') + 1,
+      shooterSlot: slot,
+      distance: shape.distance,
+      press: { count: Math.max(1, shape.defenders), speed: 2.6 + 3 * (1 - quality) },
+      keeper: shape.keeper,
+      interactive: ours,
+      scores: !ours && quality - keeperBonus(S.squad.xi) >= PLAY.simConvert,
+      minute: ch.minute,
+    });
+    const res = out.result;
+    const player = out.by ?? xi[slot];
     if (res === 'goal') { g[ch.side]++; scorers.push({ symbol: player.symbol, side: ch.side, minute: ch.minute }); }
     showScore();
     const color = res === 'goal' ? (ours ? '#b8ff3c' : '#ff4d5e') : '#eaf5ec';
-    const words = { goal: 'GOAL!', saved: 'SAVED', blocked: 'BLOCKED', wide: 'WIDE', over: 'OVER THE BAR', gone: 'CHANCE GONE' };
+    const words = { goal: 'GOAL!', saved: 'SAVED', blocked: 'BLOCKED', wide: 'WIDE', over: 'OVER THE BAR', gone: 'CHANCE GONE', tackled: 'TACKLED', intercepted: 'INTERCEPTED' };
     await showBoard(words[res], color, res === 'goal' ? `${esc(player.symbol)} ${ch.minute}'` : '');
   }
-  scene = null;
+  overview();
   await runClock(clock, 90);
   // Back to the chosen starting XI for the next match.
   const played = S.squad;

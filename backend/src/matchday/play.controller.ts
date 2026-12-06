@@ -6,6 +6,9 @@ import type { AppConfig } from '../core/config.js';
 import { MatchdayPlayService } from './play.service.js';
 
 const PAGE = new URL('../../public/matchday-play.html', import.meta.url);
+const GAME = new URL('../../public/matchday-game.js', import.meta.url);
+/** three.js r170 (MIT), served by us so the game never waits on a CDN. */
+const THREE_JS = new URL('../../public/vendor/three.module.min.js', import.meta.url);
 
 /**
  * The browser-safe engine modules the page imports, by URL path under
@@ -48,6 +51,22 @@ export class MatchdayPlayController {
   async page(): Promise<string> {
     this.gate();
     return readFile(PAGE, 'utf8');
+  }
+
+  @Get('game.js')
+  @Header('content-type', 'text/javascript; charset=utf-8')
+  @Header('cache-control', 'no-cache')
+  async gameModule() {
+    this.gate();
+    return readFile(GAME, 'utf8');
+  }
+
+  @Get('vendor/three.js')
+  @Header('content-type', 'text/javascript; charset=utf-8')
+  @Header('cache-control', 'public, max-age=604800, immutable')
+  async three() {
+    this.gate();
+    return readFile(THREE_JS, 'utf8');
   }
 
   @Get('config.js')
