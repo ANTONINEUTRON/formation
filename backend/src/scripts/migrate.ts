@@ -69,9 +69,10 @@ export async function migrate(
 // CLI entry point.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    process.loadEnvFile();
+    // ENV_FILE=.env.matchday migrates the Matchday test database (Neon), never production.
+    process.loadEnvFile(process.env.ENV_FILE ?? '.env');
   } catch {
-    // No .env file; use the real environment.
+    // No env file; use the real environment.
   }
   const useTest = process.argv.includes('--test');
   const dbArg = process.argv.indexOf('--db');

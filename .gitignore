@@ -2,3 +2,5 @@
 .claude/
 AI_MANAGER_PLAN.md
 BUILD_PLAN.md
+# Matchday test instance (Long Tail hackathon): holds the Neon URL and CoinGecko key.
+.env.matchday

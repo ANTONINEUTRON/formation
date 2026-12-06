@@ -65,7 +65,7 @@ function offsetMinutes(at: number): number {
 }
 
 /** The UTC instant of an ET wall-clock time on the ET date [day] (days since epoch). */
-function etTime(day: number, { hour, minute }: { hour: number; minute: number }): Date {
+export function etTime(day: number, { hour, minute }: { hour: number; minute: number }): Date {
   const wall = day * DAY + (hour * 60 + minute) * 60_000;
   // Two passes settle the offset even on the day it changes.
   let utc = wall - offsetMinutes(wall) * 60_000;
@@ -74,7 +74,7 @@ function etTime(day: number, { hour, minute }: { hour: number; minute: number })
 }
 
 /** The ET calendar date of [at], as days since the epoch. */
-function etDay(at: number): number {
+export function etDay(at: number): number {
   const [y, m, d] = dateFormat.format(at).split('-').map(Number);
   return Math.floor(Date.UTC(y, m - 1, d) / DAY);
 }

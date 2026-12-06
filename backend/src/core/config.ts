@@ -124,6 +124,23 @@ export interface AppConfig {
   walletMinRereadMin: number;
   /** RPC calls the wallet reads may spend per UTC day, job and manual together. */
   rpcDailyBudget: number;
+
+  // ── Matchday (Long Tail hackathon) ─────────────────────────────────────────
+  /**
+   * Off unless MATCHDAY_ENABLED=true. During the hackathon only the test
+   * instance (Neon database) turns it on; production never runs Matchday.
+   */
+  matchdayEnabled: boolean;
+  /** CoinGecko API key, server only. Empty turns Matchday's CoinGecko jobs off. */
+  coingeckoApiKey: string;
+  /** Pro (paid plans) or the public demo base URL. */
+  coingeckoBaseUrl: string;
+  /** Calls per minute the client allows itself; the Analyst plan allows 500. */
+  coingeckoCallsPerMinute: number;
+  /** Seconds between live price ticks during a session; 0 turns the recorder off. */
+  matchdayTickSeconds: number;
+  /** UTC hour of the daily asset refresh; -1 turns it off. */
+  matchdayRefreshHourUtc: number;
 }
 
 export const CONFIG = Symbol('CONFIG');
@@ -199,5 +216,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     walletSnapshotEveryMin: number(env.WALLET_SNAPSHOT_EVERY_MIN, 30),
     walletMinRereadMin: number(env.WALLET_MIN_REREAD_MIN, 30),
     rpcDailyBudget: number(env.RPC_DAILY_BUDGET, 5000),
+
+    matchdayEnabled: env.MATCHDAY_ENABLED?.trim() === 'true',
+    coingeckoApiKey: env.COINGECKO_API_KEY?.trim() ?? '',
+    coingeckoBaseUrl: env.COINGECKO_BASE_URL?.trim() || 'https://pro-api.coingecko.com/api/v3',
+    coingeckoCallsPerMinute: number(env.COINGECKO_CALLS_PER_MINUTE, 250),
+    matchdayTickSeconds: number(env.MATCHDAY_TICK_SECONDS, 60),
+    matchdayRefreshHourUtc: number(env.MATCHDAY_REFRESH_HOUR_UTC, 13),
   };
 }

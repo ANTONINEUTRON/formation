@@ -23,6 +23,7 @@ import { PurchasesService } from './assistant/purchases.service.js';
 import { SKR_PAYMENTS, SolanaSkrPayments } from './assistant/skr-payments.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CoreModule } from './core/core.module.js';
+import { MatchdayModule } from './matchday/matchday.module.js';
 import { LeagueController } from './league/league.controller.js';
 import { LeagueService } from './league/league.service.js';
 import { LeaguesController } from './leagues/leagues.controller.js';
@@ -58,7 +59,7 @@ import { XStocksController } from './xstocks/xstocks.controller.js';
 import { TiersService } from './xstocks/tiers.service.js';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), CoreModule, AuthModule],
+  imports: [ScheduleModule.forRoot(), CoreModule, AuthModule, MatchdayModule],
   controllers: [
     AppController,
     XStocksController,

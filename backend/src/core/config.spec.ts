@@ -34,4 +34,10 @@ describe('Jupiter credentials', () => {
     expect(config.jupiterApiUrl).toBe('https://jupiter.internal');
     expect(config.jupiterHeaders).toEqual({ 'x-api-key': 'jup-key' });
   });
+
+  it('keeps Matchday off unless MATCHDAY_ENABLED is exactly true', () => {
+    expect(loadConfig({}).matchdayEnabled).toBe(false);
+    expect(loadConfig({ MATCHDAY_ENABLED: 'yes' }).matchdayEnabled).toBe(false);
+    expect(loadConfig({ MATCHDAY_ENABLED: 'true' }).matchdayEnabled).toBe(true);
+  });
 });

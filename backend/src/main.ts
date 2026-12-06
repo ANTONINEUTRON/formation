@@ -23,9 +23,11 @@ function allowedOrigins(env: NodeJS.ProcessEnv): (string | RegExp)[] {
 
 async function bootstrap() {
   try {
-    process.loadEnvFile();
+    // ENV_FILE lets a second instance (the Matchday test server) read its own
+    // file instead of production's .env.
+    process.loadEnvFile(process.env.ENV_FILE ?? '.env');
   } catch {
-    // No .env file; use the real environment.
+    // No env file; use the real environment.
   }
   const app = await NestFactory.create(AppModule);
   app.enableCors({

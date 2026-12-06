@@ -59,7 +59,11 @@ enum RiskTier {
 /// xStocks end in "x" (AAPLx), Backpack's are the plain ticker (AAPL).
 enum StockIssuer {
   xstocks('xstocks', 'xStocks'),
-  backpack('backpack', 'Backpack');
+  backpack('backpack', 'Backpack'),
+  /// Issued by its own project: SOL, JUP, wrapped BTC (Matchday pool).
+  native('native', 'Solana token'),
+  /// Tokenized real-world assets such as T-bills (Matchday pool).
+  rwa('rwa', 'Tokenized RWA');
 
   const StockIssuer(this.apiValue, this.label);
 

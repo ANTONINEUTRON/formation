@@ -30,7 +30,10 @@ export interface UsersTable {
   last_visit_day: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
-export type StockIssuer = 'xstocks' | 'backpack';
+export type StockIssuer = 'xstocks' | 'backpack' | 'native' | 'rwa';
+
+/** Where an asset sits in the Matchday pool (matchday/config.ts AssetGroup). */
+export type MatchdayGroup = 'crypto_major' | 'solana_utility' | 'xstock' | 'rwa';
 
 export interface XStocksTable {
   mint: string;
@@ -38,7 +41,7 @@ export interface XStocksTable {
   company_name: string;
   tier: 'blue_chip' | 'balanced' | 'momentum';
   /** 'formula' when the season's tier run set it; 'manual' is never overwritten by it. */
-  tier_source: Generated<'formula' | 'manual'>;
+  tier_source: Generated<'formula' | 'manual' | 'coingecko'>;
   decimals: Generated<number>;
   logo_url: string | null;
   /** Decides the benchmark (domain/assets.ts). */
@@ -47,6 +50,12 @@ export interface XStocksTable {
   sector: string | null;
   /** Whose token it is: Backed's xStocks or Backpack Securities. */
   issuer: Generated<StockIssuer>;
+  /** CoinGecko coin id, resolved from the mint by the Matchday refresh. */
+  coingecko_id: string | null;
+  /** Null: not in the Matchday pool. */
+  matchday_group: MatchdayGroup | null;
+  /** Largest Solana pool, for minute candles. */
+  top_pool: string | null;
 }
 
 export interface RostersTable {
@@ -510,6 +519,180 @@ export interface Database {
   wallet_holdings: WalletHoldingsTable;
   platform_snapshots: PlatformSnapshotsTable;
   rpc_usage: RpcUsageTable;
+  md_asset_daily: MdAssetDailyTable;
+  md_price_ticks: MdPriceTicksTable;
+  md_api_usage: MdApiUsageTable;
+  md_leagues: MdLeaguesTable;
+  md_league_members: MdLeagueMembersTable;
+  md_matchdays: MdMatchdaysTable;
+  md_fixtures: MdFixturesTable;
+  md_match_state: MdMatchStateTable;
+  md_match_events: MdMatchEventsTable;
+  md_results: MdResultsTable;
+  md_predictions: MdPredictionsTable;
+  md_clips: MdClipsTable;
+}
+
+// ── Matchday (migrations/031_matchday.sql) ──────────────────────────────────
+
+type Json<T> = ColumnType<T, string, string>;
+type RiskTierValue = 'blue_chip' | 'balanced' | 'momentum';
+type Side = 'home' | 'away';
+type Status = 'scheduled' | 'live' | 'final';
+
+export interface MdAssetDailyTable {
+  mint: string;
+  /** ET date, YYYY-MM-DD. */
+  day: ColumnType<string, string, string>;
+  price_usd: number | null;
+  market_cap_usd: number | null;
+  volume_24h_usd: number | null;
+  liquidity_usd: number | null;
+  sigma30: number | null;
+  history_days: Generated<number>;
+  tier: RiskTierValue;
+  eligible: boolean;
+  fail_reasons: Generated<string[]>;
+  pac: number | null;
+  sho: number | null;
+  def: number | null;
+  form: number | null;
+  form_str: string | null;
+  ovr: number | null;
+  stale: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export interface MdPriceTicksTable {
+  mint: string;
+  at: Timestamp;
+  price_usd: number;
+  source: Generated<'live' | 'ohlcv'>;
+}
+
+export interface MdApiUsageTable {
+  id: Generated<string>;
+  endpoint: string;
+  status: number;
+  ms: number;
+  cached: boolean;
+  at: Generated<Date>;
+}
+
+export interface MdLeaguesTable {
+  id: Generated<string>;
+  name: string;
+  sport_mode: SportMode;
+  color: Generated<string>;
+  admin_id: string;
+  join_code: string;
+  max_members: number;
+  matchdays: number | null;
+  is_demo: Generated<boolean>;
+  status: Generated<'open' | 'running' | 'finished'>;
+  created_at: Generated<Date>;
+}
+
+export interface MdLeagueMembersTable {
+  id: Generated<string>;
+  league_id: string;
+  /** Null for a shadow member: a wallet fielded from what it holds. */
+  user_id: string | null;
+  wallet: string;
+  display_name: string;
+  color: Generated<string>;
+  joined_at: Generated<Date>;
+}
+
+export interface MdMatchdaysTable {
+  id: Generated<string>;
+  league_id: string;
+  number: number;
+  session_date: ColumnType<string, string, string>;
+  kickoff: Timestamp;
+  fulltime: Timestamp;
+  status: Generated<Status>;
+  is_replay: Generated<boolean>;
+  pool: Json<unknown> | null;
+}
+
+export interface MdFixturesTable {
+  id: Generated<string>;
+  matchday_id: string;
+  home_id: string;
+  away_id: string | null;
+  status: Generated<Status>;
+  setup: Json<unknown> | null;
+  state: Json<unknown> | null;
+}
+
+export interface MdMatchStateTable {
+  fixture_id: string;
+  at: Timestamp;
+  e_home: number;
+  e_away: number;
+  market: number;
+  score_home: number;
+  score_away: number;
+}
+
+export interface MdMatchEventsTable {
+  id: Generated<string>;
+  fixture_id: string;
+  side: Side;
+  kind: string;
+  label: string;
+  points: number;
+  mint: string;
+  symbol: string;
+  clock: string;
+  e: number;
+  stoppage: Generated<boolean>;
+  at: Timestamp;
+}
+
+export interface MdResultsTable {
+  fixture_id: string;
+  score_home: number;
+  score_away: number;
+  e_home: number;
+  e_away: number;
+  market: number;
+  winner: Side | 'draw';
+  points_home: number;
+  points_away: number;
+  motm_mint: string | null;
+  motm_symbol: string | null;
+  motm_e: number | null;
+  stars_home: number;
+  stars_away: number;
+  forfeit_home: Generated<boolean>;
+  forfeit_away: Generated<boolean>;
+  onchain_sig: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface MdPredictionsTable {
+  user_id: string;
+  fixture_id: string;
+  kind: Generated<'winner'>;
+  pick: Side | 'draw';
+  points: number | null;
+  created_at: Generated<Date>;
+}
+
+export interface MdClipsTable {
+  id: Generated<string>;
+  kind: 'match' | 'reel';
+  fixture_id: string | null;
+  matchday_id: string | null;
+  status: Generated<'queued' | 'rendering' | 'ready' | 'failed'>;
+  timeline: Json<unknown>;
+  mp4_url: string | null;
+  poster_url: string | null;
+  caption: string | null;
+  error: string | null;
+  created_at: Generated<Date>;
 }
 
 export type User = Selectable<UsersTable>;

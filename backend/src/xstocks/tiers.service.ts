@@ -51,7 +51,9 @@ export class TiersService {
         symbol: r.symbol,
         companyName: r.company_name,
         tier: r.tier,
-        source: r.tier_source,
+        // The season formula only ever moves its own tiers; manual and
+        // CoinGecko-set (Matchday) tiers are left alone.
+        source: r.tier_source === 'formula' ? 'formula' : 'manual',
         closes: closes.get(r.mint) ?? [],
       })),
       benchmark,

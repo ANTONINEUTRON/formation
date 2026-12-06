@@ -21,7 +21,7 @@ export interface XStockDto {
   change24hPct: number;
   logoUrl: string | null;
   /** Whose token it is: Backed's xStocks (AAPLx) or Backpack Securities (AAPL). */
-  issuer: 'xstocks' | 'backpack';
+  issuer: 'xstocks' | 'backpack' | 'native' | 'rwa';
 }
 
 export interface RosterSlotDto {
