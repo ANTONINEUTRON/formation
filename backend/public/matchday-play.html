@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Formation Matchday: play your wallet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a1f13; --panel: #0f2a1a; --panel2: #143522; --line: #1f4630;
+    --text: #eaf5ec; --muted: #8fb39b; --lime: #b8ff3c; --red: #ff4d5e;
+    --blue: #7fd8ff; --violet: #c9b4ff; --amber: #ffb43c; --pink: #ff8ad8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #06140c; color: var(--text); font: 14px/1.4 Inter, system-ui, sans-serif; }
+  .app { max-width: 440px; min-height: 100vh; margin: 0 auto; background: var(--bg); display: flex; flex-direction: column; position: relative; }
+  header { padding: 14px 16px 10px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+  header .logo { font: 800 22px 'Barlow Condensed'; letter-spacing: .5px; }
+  header .logo b { color: var(--lime); }
+  header .chip { margin-left: auto; font-size: 11px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); }
+  main { flex: 1; padding: 14px 14px 90px; }
+  h2 { font: 700 20px 'Barlow Condensed'; letter-spacing: .4px; margin: 4px 0 10px; text-transform: uppercase; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  input { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 11px 12px; font: inherit; }
+  button { font: 600 14px Inter; border: 0; border-radius: 10px; padding: 11px 14px; cursor: pointer; background: var(--panel2); color: var(--text); }
+  button.primary { background: var(--lime); color: #0a1f13; }
+  button.primary:disabled { opacity: .4; }
+  button.ghost { background: transparent; border: 1px solid var(--line); }
+  .demo { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .demo:first-child { border-top: 0; }
+  nav.tabs { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 440px; display: flex; background: #0c2416; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+  nav.tabs button { flex: 1; background: none; border-radius: 0; padding: 14px 0; color: var(--muted); font: 700 15px 'Barlow Condensed'; letter-spacing: .6px; text-transform: uppercase; }
+  nav.tabs button.on { color: var(--lime); box-shadow: inset 0 2px 0 var(--lime); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-align: right; padding: 6px 4px; }
+  th:nth-child(2) { text-align: left; }
+  td { padding: 8px 4px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  td:nth-child(2) { text-align: left; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr.me td { color: var(--lime); font-weight: 600; }
+  .pts { font-weight: 700; }
+  .fx { display: flex; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); gap: 8px; }
+  .fx:first-of-type { border-top: 0; }
+  .fx .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx .t.r { text-align: right; }
+  .fx .s { font: 700 18px 'Barlow Condensed'; min-width: 52px; text-align: center; }
+  .fx.mine { background: rgba(184,255,60,.06); border-radius: 10px; padding: 9px 8px; }
+  .big { font: 800 40px/1 'Barlow Condensed'; }
+  .pitch { position: relative; background: repeating-linear-gradient(180deg, #17402a 0 40px, #1a472f 40px 80px); border: 2px solid #2d6b47; border-radius: 12px; height: 440px; overflow: hidden; }
+  .pitch:before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #2d6b47; }
+  .pitch:after { content: ''; position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px; border: 2px solid #2d6b47; border-radius: 50%; }
+  .pc { position: absolute; transform: translate(-50%,-50%); width: 74px; background: rgba(8,24,14,.92); border: 2px solid var(--blue); border-radius: 10px; padding: 4px 2px; text-align: center; z-index: 1; cursor: pointer; }
+  .pc .sym { font: 800 15px/1.1 'Barlow Condensed'; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc .e { font-size: 11px; font-weight: 600; }
+  .pc .role { font-size: 9px; color: var(--muted); letter-spacing: .5px; }
+  .pc .c { position: absolute; top: -8px; right: -8px; background: var(--lime); color: #0a1f13; width: 18px; height: 18px; border-radius: 50%; font: 800 11px/18px Inter; }
+  .pc .oop { position: absolute; top: -8px; left: -8px; background: var(--amber); color: #0a1f13; width: 18px; height: 18px; border-radius: 50%; font: 800 11px/18px Inter; }
+  .pc.filler { opacity: .55; border-style: dashed; }
+  .pc.sel, .bc.sel { box-shadow: 0 0 0 3px var(--lime); }
+  .bench { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .bc { position: relative; background: var(--panel2); border: 2px solid var(--blue); border-radius: 10px; padding: 6px 2px; text-align: center; cursor: pointer; }
+  .bc.out { opacity: .35; cursor: default; }
+  .bc .sym { font: 800 15px/1.1 'Barlow Condensed'; }
+  .up { color: var(--lime); } .down { color: var(--red); }
+  .tier { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 99px; border: 1px solid currentColor; }
+  .t-blue_chip { color: var(--blue); } .t-balanced { color: var(--violet); } .t-momentum { color: var(--amber); } .t-meme { color: var(--pink); }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--lime); }
+  .attr { text-align: center; font-size: 11px; color: var(--muted); padding: 10px 0 0; }
+  .attr a { color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #2b0f14; color: #ffd0d5; border: 1px solid var(--red); padding: 8px 14px; border-radius: 10px; font-size: 13px; z-index: 30; display: none; }
+  .toast.on { display: block; }
+  /* Match screen */
+  #match { position: fixed; inset: 0; background: #06140c; z-index: 10; display: none; flex-direction: column; align-items: center; }
+  #match.on { display: flex; }
+  .sb { width: 100%; max-width: 440px; display: flex; align-items: center; padding: 10px 14px; gap: 10px; background: #0c2416; border-bottom: 1px solid var(--line); }
+  .sb .nm { flex: 1; font: 700 16px 'Barlow Condensed'; text-transform: uppercase; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sb .nm.r { text-align: right; }
+  .sb .sc { font: 800 30px 'Barlow Condensed'; min-width: 70px; text-align: center; }
+  .sb .clk { font: 700 13px Inter; color: var(--lime); background: #0a1f13; border-radius: 6px; padding: 2px 6px; }
+  .subsbar { width: 100%; max-width: 440px; display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 12px; color: var(--muted); }
+  .subsbar button { margin-left: auto; padding: 6px 12px; font-size: 13px; }
+  .stage { position: relative; width: 100%; max-width: 440px; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  canvas { width: 100%; touch-action: none; display: block; }
+  .hint { text-align: center; padding: 8px 14px; min-height: 52px; color: var(--muted); font-size: 13px; }
+  .hint b { color: var(--text); }
+  .board { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font: 800 60px 'Barlow Condensed'; letter-spacing: 2px; pointer-events: none; opacity: 0; transform: scale(.6); transition: all .2s; text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+  .board.on { opacity: 1; transform: scale(1); }
+  .board small { display: block; font: 600 15px Inter; letter-spacing: 0; color: var(--text); }
+  .ft, .sheet { position: absolute; inset: 0; background: rgba(6,20,12,.96); display: none; flex-direction: column; padding: 18px 14px; overflow-y: auto; }
+  .ft { align-items: center; justify-content: center; text-align: center; }
+  .ft.on, .sheet.on { display: flex; }
+  .sheet .pl { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 5px; cursor: pointer; }
+  .sheet .pl.sel { border-color: var(--lime); background: rgba(184,255,60,.08); }
+  .sheet .pl.out { opacity: .35; cursor: default; }
+  .sheet .pl .role { width: 32px; font-size: 11px; color: var(--muted); }
+  .sheet .pl .sym { flex: 1; font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stars { font-size: 34px; letter-spacing: 6px; color: var(--lime); }
+  .stars .off { color: #2c4a37; }
+  .err { color: var(--red); }
+  .spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--lime); border-radius: 50%; animation: s 1s linear infinite; margin: 20px auto; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">FORMATION <b>MATCHDAY</b></div>
+    <div class="chip">Football · test build</div>
+  </header>
+  <main id="view"></main>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="league">League</button>
+    <button data-tab="team">Team</button>
+    <button data-tab="play">Play</button>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<div id="match">
+  <div class="sb">
+    <div class="nm" id="mHome"></div>
+    <div style="text-align:center">
+      <div class="sc" id="mScore">0 – 0</div>
+      <span class="clk" id="mClock">0'</span>
+    </div>
+    <div class="nm r" id="mAway"></div>
+  </div>
+  <div class="subsbar"><span id="mSubsInfo"></span><button class="ghost" id="mSubsBtn">Substitution</button></div>
+  <div class="stage">
+    <canvas id="cv" width="360" height="480"></canvas>
+    <div class="hint" id="mHint"></div>
+    <div class="board" id="mBoard"></div>
+    <div class="sheet" id="mSheet"></div>
+    <div class="ft" id="mFt"></div>
+  </div>
+</div>
+
+<script type="module">
+// The same engine module the server runs (src/matchday/engine/moments.ts).
+import {
+  ROLES, ROLE_TIER, XI, planTeam, shooterFor, chanceQuality, chanceShape, keeperBonus, simulate,
+  freshSubs, subBlocked, substitute, swapBeforeKickoff, outOfPosition, playStars,
+} from './engine/moments.js';
+import { PLAY } from './config.js';
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = (x, d = 2) => (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + '%';
+const cls = (x) => (x >= 0 ? 'up' : 'down');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const TIER = { blue_chip: 'Blue chip', balanced: 'Balanced', momentum: 'Momentum' };
+const TIER_COLOR = { blue_chip: '#7fd8ff', balanced: '#c9b4ff', momentum: '#ffb43c' };
+const colorOf = (p) => (p.meme ? '#ff8ad8' : TIER_COLOR[p.tier]);
+const API = location.pathname.replace(/\/play\/?$/, '');
+
+const S = { tab: 'league', data: null, sides: [], rounds: [], save: null, squad: null, sel: null };
+
+async function api(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `Request failed (${r.status})`);
+  return r.json();
+}
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+// ── League state (kept in this browser) ──────────────────────────────────────
+function roundRobin(n) {
+  const ids = [...Array(n).keys()];
+  if (n % 2) ids.push(-1);
+  const m = ids.length, rounds = [];
+  for (let r = 0; r < m - 1; r++) {
+    const pairs = [];
+    for (let i = 0; i < m / 2; i++) {
+      const a = ids[i], b = ids[m - 1 - i];
+      if (a >= 0 && b >= 0) pairs.push(r % 2 ? [b, a] : [a, b]);
+    }
+    rounds.push(pairs);
+    ids.splice(1, 0, ids.pop());
+  }
+  return rounds;
+}
+const storeKey = () => `md-play2:${S.data.me.wallet}:${S.data.pool.day}`;
+function loadSave() {
+  try { S.save = JSON.parse(localStorage.getItem(storeKey())) || null; } catch { S.save = null; }
+  if (!S.save || S.save.n !== S.sides.length) S.save = { n: S.sides.length, round: 0, results: {}, lineup: null };
+  S.squad = restoreLineup(S.data.me.squad, S.save.lineup);
+}
+function persist() {
+  S.save.lineup = { xi: S.squad.xi.map((p) => p.id), bench: S.squad.bench.map((p) => p.id) };
+  localStorage.setItem(storeKey(), JSON.stringify(S.save));
+}
+/** Re-applies a saved lineup if it still uses exactly the same players. */
+function restoreLineup(squad, saved) {
+  if (!saved) return squad;
+  const all = new Map([...squad.xi, ...squad.bench].map((p) => [p.id, p]));
+  const ids = [...saved.xi, ...saved.bench];
+  if (ids.length !== all.size || !ids.every((id) => all.has(id))) return squad;
+  const xi = saved.xi.map((id) => all.get(id));
+  const cap = xi.filter((p) => p.mint).sort((a, b) => b.usd - a.usd)[0];
+  return { xi: xi.map((p) => ({ ...p, captain: p === cap })), bench: saved.bench.map((id) => ({ ...all.get(id), captain: false })) };
+}
+
+/** Each side as the engine needs it: XI plus planned chances. */
+const sideFor = (i) => {
+  const s = S.sides[i];
+  const xi = i === 0 ? S.squad.xi : s.squad.xi;
+  return { xi, plan: planTeam(xi, s.thr, s.wallet) };
+};
+
+function table() {
+  const rows = S.sides.map((s, i) => ({ i, name: s.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
+  for (const r of Object.values(S.save.results)) {
+    const h = rows[r.h], a = rows[r.a];
+    h.p++; a.p++; h.gf += r.hg; h.ga += r.ag; a.gf += r.ag; a.ga += r.hg;
+    if (r.hg > r.ag) { h.w++; a.l++; h.pts += 3; } else if (r.hg < r.ag) { a.w++; h.l++; a.pts += 3; } else { h.d++; a.d++; h.pts++; a.pts++; }
+  }
+  return rows.sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.name.localeCompare(y.name));
+}
+const myFixture = (round) => (S.rounds[round] || []).find(([h, a]) => h === 0 || a === 0);
+
+// ── Views ────────────────────────────────────────────────────────────────────
+function render() {
+  $('#tabs').hidden = !S.data;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
+  if (!S.data) return renderStart();
+  ({ league: renderLeague, team: renderTeam, play: renderPlay })[S.tab]();
+}
+
+async function renderStart() {
+  const v = $('#view');
+  v.innerHTML = `
+    <h2>Your wallet is your team</h2>
+    <div class="card">
+      <p style="margin-top:0">The tokens you hold are your eleven. Beat the market over the last 24 hours and your players create more chances, and better ones. You take the shots and make the substitutions.</p>
+      <div class="row" style="margin-bottom:8px"><input id="addr" placeholder="Solana wallet address" autocomplete="off" spellcheck="false"></div>
+      <div class="row">
+        <button class="primary" id="go" style="flex:1">Load team</button>
+        <button class="ghost" id="connect" hidden>Connect wallet</button>
+      </div>
+      <p class="small muted" style="margin-bottom:0">Read-only: we only look up public balances. Nothing is signed or sent.</p>
+      <p class="err small" id="startErr"></p>
+    </div>
+    <h2>Or play as a demo manager</h2>
+    <div class="card" id="demos"><div class="spin"></div></div>
+    <div class="attr">Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></div>`;
+  const provider = window.phantom?.solana || window.solana;
+  if (provider) {
+    $('#connect').hidden = false;
+    $('#connect').onclick = async () => {
+      try { const r = await provider.connect(); start(r.publicKey.toString()); } catch (e) { $('#startErr').textContent = e.message; }
+    };
+  }
+  $('#go').onclick = () => { const a = $('#addr').value.trim(); if (a) start(a); };
+  try {
+    const demos = await api('/demo-managers');
+    $('#demos').innerHTML = demos.length
+      ? demos.slice(0, 8).map((d, i) => `<div class="demo"><div><b>${esc(d.name)}</b><div class="small muted">${esc(d.wallet.slice(0, 4))}…${esc(d.wallet.slice(-4))}</div></div><button data-i="${i}">Play</button></div>`).join('')
+      : '<p class="muted small">No demo managers on this server.</p>';
+    $('#demos').querySelectorAll('button').forEach((b) => (b.onclick = () => start(demos[b.dataset.i].wallet, demos[b.dataset.i].name)));
+  } catch (e) {
+    $('#demos').innerHTML = `<p class="err small">${esc(e.message)}</p>`;
+  }
+}
+
+async function start(wallet, name) {
+  $('#view').innerHTML = '<div class="spin"></div><p class="muted" style="text-align:center">Reading the wallet and the market…</p>';
+  try {
+    const data = await api(`/league/${encodeURIComponent(wallet)}${name ? `?name=${encodeURIComponent(name)}` : ''}`);
+    S.data = data;
+    S.sides = [data.me, ...data.opponents];
+    if (S.sides.length < 2) S.sides.push(marketFc());
+    S.rounds = roundRobin(S.sides.length);
+    loadSave();
+    S.tab = data.me.heldCount ? 'team' : 'league';
+    history.replaceState(null, '', `?wallet=${encodeURIComponent(data.me.wallet)}${name ? `&name=${encodeURIComponent(name)}` : ''}`);
+    render();
+  } catch (e) {
+    S.data = null; render();
+    setTimeout(() => ($('#startErr').textContent = e.message), 0);
+  }
+}
+
+/** A stand-in opponent when the server has no demo managers: plays exactly the market. */
+function marketFc() {
+  const xi = ROLES.map((role, i) => ({ id: `mkt-${i}`, mint: null, symbol: 'MKT', tier: ROLE_TIER[role], meme: false, captain: false, usd: 0, pac: 50, sho: 40, def: 45, ovr: 45, r: 0, e: 0 }));
+  return { name: 'Market FC', wallet: 'market-fc', heldCount: 0, squad: { xi, bench: [] }, thr: 0.003 };
+}
+
+function marketLine() {
+  const p = S.data.pool;
+  return `<div class="small muted">The market (last 24h): <b class="${cls(p.market)}">${pct(p.market)}</b> · ${p.size} assets in play</div>`;
+}
+
+function renderLeague() {
+  const round = S.save.round, done = round >= S.rounds.length;
+  const rows = table();
+  const fixtures = done ? [] : S.rounds[round];
+  $('#view').innerHTML = `
+    <h2>My league</h2>
+    <div class="card" style="padding:8px 10px">
+      <table><tr><th>#</th><th>Manager</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr>
+      ${rows.map((r, k) => `<tr class="${r.i === 0 ? 'me' : ''}"><td>${k + 1}</td><td>${esc(r.name)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td><td class="pts">${r.pts}</td></tr>`).join('')}
+      </table>
+    </div>
+    <h2>${done ? 'Season over' : `Matchday ${round + 1} of ${S.rounds.length}`}</h2>
+    <div class="card">
+      ${done ? `<p style="margin:0">You finished <b>${ordinal(rows.findIndex((r) => r.i === 0) + 1)}</b>. Prices move every day: come back for a new season.</p><button class="ghost" id="reset" style="margin-top:10px">Start the season again</button>` :
+      fixtures.map(([h, a]) => {
+        const mine = h === 0 || a === 0;
+        return `<div class="fx ${mine ? 'mine' : ''}"><div class="t r">${esc(S.sides[h].name)}</div><div class="s">${mine ? '<button class="primary" id="playNow" style="padding:6px 10px">Play</button>' : 'v'}</div><div class="t">${esc(S.sides[a].name)}</div></div>`;
+      }).join('') + (myFixture(round) ? '' : '<p class="muted small">You have a bye this matchday.</p><button class="primary" id="skip">Simulate matchday</button>')}
+      <p class="small muted" style="margin-bottom:0">Play whenever you like. The other matches finish when yours does.</p>
+    </div>
+    ${pastResults()}
+    ${marketLine()}
+    <div class="attr">Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></div>`;
+  $('#playNow') && ($('#playNow').onclick = () => { S.tab = 'play'; render(); });
+  $('#skip') && ($('#skip').onclick = () => { finishRound(null); render(); });
+  $('#reset') && ($('#reset').onclick = () => { S.save.round = 0; S.save.results = {}; persist(); render(); });
+}
+
+function pastResults() {
+  const past = [];
+  for (let r = S.save.round - 1; r >= 0 && past.length < 3; r--) past.push(r);
+  if (!past.length) return '';
+  return `<h2>Results</h2><div class="card">${past.map((r) => `<div class="small muted" style="margin:6px 0 2px">Matchday ${r + 1}</div>` + S.rounds[r].map(([h, a]) => {
+    const x = S.save.results[`${r}:${h}:${a}`];
+    return x ? `<div class="fx ${h === 0 || a === 0 ? 'mine' : ''}"><div class="t r">${esc(S.sides[h].name)}</div><div class="s">${x.hg} – ${x.ag}</div><div class="t">${esc(S.sides[a].name)}</div></div>` : '';
+  }).join('')).join('')}</div>`;
+}
+
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+
+// 4-4-2 on a vertical pitch, attacking upwards: [x%, y%] per slot.
+const POS = [[50, 90], [12, 68], [37, 70], [63, 70], [88, 68], [12, 42], [37, 44], [63, 44], [88, 42], [34, 15], [66, 15]];
+
+function playerCard(p, slot, extra = '') {
+  const role = ROLES[slot];
+  const oop = outOfPosition(p, role);
+  return `<div class="pc ${p.mint ? '' : 'filler'} ${extra}" data-slot="${slot}" style="left:${POS[slot][0]}%;top:${POS[slot][1]}%;border-color:${colorOf(p)}">
+    ${p.captain ? '<div class="c">C</div>' : ''}${oop ? '<div class="oop" title="Out of position">!</div>' : ''}
+    <div class="role">${role}</div>
+    <div class="sym">${esc(p.symbol)}</div>
+    <div class="e ${cls(p.e)}">${pct(p.e, 1)}</div>
+  </div>`;
+}
+function benchCard(p, i, extra = '') {
+  return `<div class="bc ${extra}" data-bench="${i}" style="border-color:${colorOf(p)}">
+    <div class="sym">${esc(p.symbol)}</div><div class="small ${cls(p.e)}">${pct(p.e, 1)}</div>
+    <div class="small muted">${p.meme ? 'Meme' : TIER[p.tier]}</div></div>`;
+}
+
+function renderTeam() {
+  const me = S.data.me, sq = S.squad;
+  const plan = planTeam(sq.xi, me.thr, me.wallet);
+  const real = sq.xi.filter((p) => p.mint).length;
+  const tiersHeld = new Set([...sq.xi, ...sq.bench].filter((p) => p.mint && !p.meme).map((p) => p.tier));
+  const oop = sq.xi.filter((p, i) => outOfPosition(p, ROLES[i])).length;
+  const tips = [];
+  if (real < XI) tips.push(`${XI - real} position${XI - real > 1 ? 's are' : ' is'} filled by the market. Holding more assets in play fills them.`);
+  for (const t of ['blue_chip', 'balanced', 'momentum']) if (!tiersHeld.has(t)) tips.push(`No ${TIER[t]} player: ${t === 'blue_chip' ? 'your keeper and defence' : t === 'balanced' ? 'your midfield' : 'your attack'} need${t === 'blue_chip' ? '' : 's'} one.`);
+  if (oop) tips.push(`${oop} player${oop > 1 ? 's' : ''} out of position (!) make${oop > 1 ? '' : 's'} weaker chances.`);
+  $('#view').innerHTML = `
+    <h2>${esc(me.name)} · 4-4-2</h2>
+    ${me.heldCount ? '' : '<div class="card small">None of this wallet\'s tokens are in play yet, so the market fills every position.</div>'}
+    <div class="pitch" id="pitch">${sq.xi.map((p, i) => playerCard(p, i, S.sel?.slot === i ? 'sel' : '')).join('')}</div>
+    <h2 style="margin-top:14px">Substitutes <span class="muted small" style="font:500 12px Inter;text-transform:none">${sq.bench.length}/${PLAY.bench}</span></h2>
+    ${sq.bench.length ? `<div class="bench" id="bench">${sq.bench.map((p, i) => benchCard(p, i, S.sel?.bench === i ? 'sel' : '')).join('')}</div>
+      <p class="small muted">Tap a player, then a substitute, to change your starting XI. Memecoins only play up front, and at most ${PLAY.memeStartMax} can start.</p>`
+      : '<p class="small muted">No substitutes: hold more assets in play to name a bench.</p>'}
+    <div class="card">
+      <div class="row"><div style="flex:1">Starting XI vs the market</div><div class="big ${cls(plan.e)}" style="font-size:30px">${pct(plan.e)}</div></div>
+      <div class="row" style="margin-top:8px"><div style="flex:1">Chances per match</div><b>${plan.chances.length}</b></div>
+      <p class="small muted" style="margin-bottom:0">The XI's move over the market in the last 24 hours sets how many chances you get. Each falls to a line, mostly your forwards, and the best player there takes it. The captain (your biggest holding) counts double.</p>
+    </div>
+    ${tips.length ? `<div class="card small"><b>Squad balance</b><ul style="margin:6px 0 0;padding-left:18px">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : '<div class="card small"><b>Squad balance:</b> a full, balanced XI. Nice portfolio.</div>'}
+    ${marketLine()}
+    <div class="row" style="margin-top:10px"><button class="ghost small" id="switch">Use another wallet</button></div>
+    <div class="attr">Prices and 24h moves: data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a></div>`;
+  $('#switch').onclick = () => { S.data = null; history.replaceState(null, '', location.pathname); render(); };
+  $('#pitch').querySelectorAll('.pc').forEach((el) => (el.onclick = () => pick({ slot: +el.dataset.slot })));
+  $('#bench')?.querySelectorAll('.bc').forEach((el) => (el.onclick = () => pick({ bench: +el.dataset.bench })));
+}
+
+/** Pre-match lineup changes: a pitch player and a substitute, in either order. */
+function pick(choice) {
+  const key = Object.keys(choice)[0];
+  const sel = { ...S.sel, ...choice };
+  if (S.sel?.[key] === choice[key]) S.sel = null; // tapped the same card: deselect
+  else if (sel.slot !== undefined && sel.bench !== undefined) {
+    try { S.squad = swapBeforeKickoff(S.squad, sel.slot, sel.bench); persist(); } catch (e) { toast(e.message); }
+    S.sel = null;
+  } else S.sel = choice;
+  renderTeam();
+}
+
+function renderPlay() {
+  const round = S.save.round, fx = myFixture(round);
+  const v = $('#view');
+  if (round >= S.rounds.length) { v.innerHTML = '<h2>Season over</h2><div class="card">Check the table in League.</div>'; return; }
+  if (!fx) { v.innerHTML = `<h2>Matchday ${round + 1}</h2><div class="card">You have a bye. Simulate the matchday from League.</div>`; return; }
+  const oppI = fx[0] === 0 ? fx[1] : fx[0];
+  const us = sideFor(0), them = sideFor(oppI), opp = S.sides[oppI];
+  v.innerHTML = `
+    <h2>Matchday ${round + 1}</h2>
+    <div class="card" style="text-align:center">
+      <div class="row" style="justify-content:center;gap:16px">
+        <div><div class="big" style="font-size:26px">${esc(S.data.me.name)}</div><div class="${cls(us.plan.e)}">${pct(us.plan.e)} vs mkt</div></div>
+        <div class="muted big" style="font-size:22px">v</div>
+        <div><div class="big" style="font-size:26px">${esc(opp.name)}</div><div class="${cls(them.plan.e)}">${pct(them.plan.e)} vs mkt</div></div>
+      </div>
+      <p class="small muted">You get <b>${us.plan.chances.length}</b> chances. They get <b>${them.plan.chances.length}</b>. Their keeper: <b>${esc(them.xi[0].symbol)}</b> (DEF ${them.xi[0].def}).</p>
+      <button class="primary" id="ko" style="width:100%">Kick off</button>
+    </div>
+    <div class="card small">
+      <b>Shooting:</b> when a chance comes, swipe from the ball toward the goal. Aim away from the keeper and time it around the defenders. A faster swipe is a harder shot; too fast and it flies over.<br><br>
+      <b>Substitutions:</b> ${PLAY.maxSubs} per match, in up to ${PLAY.subWindows} stoppages, plus half-time. A player who comes off can't come back. Chances go to the best player in the line at that moment, so bring on whoever is beating the market.
+    </div>`;
+  $('#ko').onclick = () => playMatch();
+}
+
+// ── Season progress ─────────────────────────────────────────────────────────
+function finishRound(mine) {
+  const r = S.save.round;
+  for (const [h, a] of S.rounds[r]) {
+    const key = `${r}:${h}:${a}`;
+    if (mine && (h === 0 || a === 0)) S.save.results[key] = { h, a, hg: h === 0 ? mine.us : mine.them, ag: h === 0 ? mine.them : mine.us };
+    else { const [hg, ag] = simulate(sideFor(h), sideFor(a)); S.save.results[key] = { h, a, hg, ag }; }
+  }
+  S.save.round++;
+  persist();
+}
+
+// ── Pitch rendering ─────────────────────────────────────────────────────────
+const cv = $('#cv'), ctx = cv.getContext('2d');
+const W = 360, H = 480, GOAL = { l: 112, r: 248, y: 46 };
+let scene = null;
+function fitCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function drawPitch() {
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? '#1a472f' : '#17402a'; ctx.fillRect(0, i * 48, W, 48); }
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
+  ctx.strokeRect(70, GOAL.y, 220, 120); ctx.strokeRect(130, GOAL.y, 100, 44);
+  ctx.beginPath(); ctx.arc(180, GOAL.y + 120, 40, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, GOAL.y); ctx.lineTo(W, GOAL.y); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(GOAL.l, GOAL.y - 26, GOAL.r - GOAL.l, 26);
+  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
+  for (let x = GOAL.l; x <= GOAL.r; x += 10) { ctx.beginPath(); ctx.moveTo(x, GOAL.y - 26); ctx.lineTo(x, GOAL.y); ctx.stroke(); }
+  for (let y = GOAL.y - 26; y <= GOAL.y; y += 8) { ctx.beginPath(); ctx.moveTo(GOAL.l, y); ctx.lineTo(GOAL.r, y); ctx.stroke(); }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(GOAL.l, GOAL.y); ctx.lineTo(GOAL.l, GOAL.y - 26); ctx.lineTo(GOAL.r, GOAL.y - 26); ctx.lineTo(GOAL.r, GOAL.y); ctx.stroke();
+}
+
+function drawPerson(x, y, shirt, label, opts = {}) {
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.beginPath(); ctx.ellipse(x, y + 14, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1b1b1b'; ctx.fillRect(x - 6, y + 4, 4, 10); ctx.fillRect(x + 2, y + 4, 4, 10);
+  ctx.fillStyle = shirt;
+  ctx.beginPath(); ctx.roundRect(x - 10, y - 10, 20, 17, 6); ctx.fill();
+  if (opts.arms) { ctx.fillRect(x - 18, y - 9, 8, 5); ctx.fillRect(x + 10, y - 9, 8, 5); }
+  ctx.fillStyle = '#e0ac7e'; ctx.beginPath(); ctx.arc(x, y - 16, 6, 0, Math.PI * 2); ctx.fill();
+  if (opts.captain) { ctx.fillStyle = '#b8ff3c'; ctx.fillRect(x - 10, y - 6, 4, 6); }
+  if (label) {
+    ctx.font = '700 12px "Barlow Condensed", sans-serif';
+    const w = ctx.measureText(label).width + 10;
+    const ly = opts.labelAbove ? y - 40 : y + 18;
+    ctx.fillStyle = 'rgba(6,20,12,.85)'; ctx.beginPath(); ctx.roundRect(x - w / 2, ly, w, 16, 8); ctx.fill();
+    ctx.fillStyle = opts.labelColor || '#fff'; ctx.textAlign = 'center'; ctx.fillText(label, x, ly + 12);
+  }
+}
+
+function drawBall(x, y, r = 6) {
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x + 2, y + 4, r, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y, r * 0.35, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Moves the keeper, defenders and ball to time [now] and runs the scene's checks. */
+function update(now) {
+  const s = scene;
+  if (!s) return;
+  const t = (now - s.t0) / 1000;
+  let kx = 180 + Math.sin(t * s.kw) * 34;
+  if (s.shot) {
+    const since = now - s.shot.at, from = s.shot.kx0;
+    const moved = Math.max(0, since - s.shot.delay) * s.shot.kspeed;
+    kx = from + Math.sign(s.shot.tx - from) * Math.min(Math.abs(s.shot.tx - from), moved);
+    const k = clamp(since / s.shot.T, 0, 1);
+    s.ball = { x: s.bx + (s.shot.tx - s.bx) * k, y: s.by + (s.shot.ty - s.by) * k, k };
+  }
+  s.kx = kx;
+  for (const d of s.defenders) d.x = d.x0 + Math.sin(t * d.w + d.ph) * d.amp;
+  s.onFrame?.(now);
+}
+
+function draw(now) {
+  const s = scene;
+  ctx.clearRect(0, 0, W, H);
+  drawPitch();
+  if (!s) return;
+  drawPerson(s.kx ?? 180, GOAL.y + 10, s.keeperShirt, s.keeperLabel, { arms: true });
+  for (const d of s.defenders) drawPerson(d.x, d.y, s.defShirt, null);
+  drawPerson(s.px, s.py, s.shirt, s.label, { captain: s.captain, labelColor: s.labelColor });
+  const b = s.shot && s.ball ? s.ball : { x: s.bx, y: s.by, k: 0 };
+  drawBall(b.x, b.y, 6 - 2 * b.k);
+  if (s.aim) {
+    ctx.strokeStyle = 'rgba(184,255,60,.8)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(s.aim.x0, s.aim.y0); ctx.lineTo(s.aim.x, s.aim.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (s.timer) {
+    const left = clamp(1 - (now - s.t0) / s.timer, 0, 1);
+    ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(20, H - 12, W - 40, 5);
+    ctx.fillStyle = left > 0.3 ? '#b8ff3c' : '#ff4d5e'; ctx.fillRect(20, H - 12, (W - 40) * left, 5);
+  }
+}
+
+// Game logic runs on a timer so a match never stalls; drawing follows the screen.
+let ticker = null;
+function startLoop() {
+  clearInterval(ticker);
+  ticker = setInterval(() => { if (!$('#match').classList.contains('on')) clearInterval(ticker); update(performance.now()); }, 16);
+  const paint = (now) => { if ($('#match').classList.contains('on')) { draw(now); requestAnimationFrame(paint); } };
+  requestAnimationFrame(paint);
+}
+
+function newScene(ch, opts) {
+  const offset = ((ch.minute * 37) % 140) - 70;
+  const by = 220 + ch.distance * 210;
+  const bx = clamp(180 + offset * (0.5 + ch.distance), 70, 290);
+  const defenders = [];
+  for (let i = 0; i < ch.defenders; i++) {
+    const f = i ? 0.62 : 0.4;
+    defenders.push({ x0: bx + (180 - bx) * f + (i ? -16 : 16), y: by + (GOAL.y + 20 - by) * f, amp: 22, w: 1.2 + i * 0.5 + ch.quality, ph: ch.minute + i, x: 0 });
+  }
+  return { t0: performance.now(), bx, by, px: bx - 4, py: by + 22, defenders, kw: 1.2 + ch.keeper * 2.2, shot: null, aim: null, ...opts };
+}
+
+function checkFlight(s) {
+  if (!s.shot || s.shot.result) return;
+  const b = s.ball; if (!b) return;
+  for (const d of s.defenders) if (Math.hypot(b.x - d.x, b.y - (d.y - 4)) < 15) return (s.shot.result = 'blocked');
+  if (b.k >= 1) {
+    if (s.shot.over) return (s.shot.result = 'over');
+    if (s.shot.tx < GOAL.l + 3 || s.shot.tx > GOAL.r - 3) return (s.shot.result = 'wide');
+    return (s.shot.result = Math.abs(s.kx - s.shot.tx) < 21 ? 'saved' : 'goal');
+  }
+}
+
+function startShot(s, tx, power, sho, keeper) {
+  const dist = Math.hypot(tx - s.bx, GOAL.y - 6 - s.by);
+  const v = (0.35 + power * 0.35) * (0.8 + sho / 250);
+  s.shot = { at: performance.now(), tx, ty: GOAL.y - 6, T: dist / v, kx0: s.kx, delay: 60 + 260 * (1 - keeper), kspeed: 0.12 + 0.28 * keeper, over: power > 3.2, result: null };
+}
+
+/** One of our chances: the Manager swipes to shoot. */
+function ourChance(ch, player, keeper) {
+  return new Promise((resolve) => {
+    const s = newScene(ch, {
+      shirt: '#b8ff3c', labelColor: '#b8ff3c', label: `${player.symbol} ${pct(player.e, 1)}`, captain: player.captain,
+      keeperShirt: '#ff4d5e', keeperLabel: keeper.symbol, defShirt: '#ff4d5e', timer: 7000,
+    });
+    scene = s;
+    $('#mHint').innerHTML = `<b>${esc(player.symbol)}</b> (${ch.role}) is through${ch.defenders ? `, ${ch.defenders} defender${ch.defenders > 1 ? 's' : ''} to beat` : ' on goal'}. <b>Swipe up to shoot.</b>`;
+    let down = null, done = false;
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height), t: performance.now() }; };
+    const finish = (res) => { if (done) return; done = true; cv.onpointerdown = cv.onpointermove = cv.onpointerup = null; resolve(res); };
+    cv.onpointerdown = (e) => { if (s.shot) return; down = pt(e); cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => { if (!down || s.shot) return; const p = pt(e); s.aim = { x0: s.bx, y0: s.by, x: s.bx + (p.x - down.x), y: s.by + (p.y - down.y) }; };
+    cv.onpointerup = (e) => {
+      if (!down || s.shot) return;
+      const p = pt(e), dx = p.x - down.x, dy = p.y - down.y, dt = Math.max(16, p.t - down.t);
+      down = null; s.aim = null;
+      if (dy > -20) { $('#mHint').innerHTML = 'Swipe <b>up</b>, toward the goal.'; return; }
+      const tx = s.bx + dx * ((GOAL.y - s.by) / dy);
+      const power = clamp(Math.hypot(dx, dy) / dt, 0.3, 4);
+      s.timer = 0;
+      startShot(s, tx, power, player.sho, ch.keeper);
+      $('#mHint').innerHTML = power > 3.2 ? 'Far too hard…' : power < 0.6 ? 'A soft one…' : '&nbsp;';
+    };
+    s.onFrame = (now) => {
+      if (!s.shot && s.timer && now - s.t0 > s.timer) return finish('gone');
+      checkFlight(s);
+      if (s.shot?.result) { const r = s.shot.result; s.onFrame = null; setTimeout(() => finish(r), 350); }
+    };
+  });
+}
+
+/** One of their chances: plays out by itself; our keeper's DEF counts. */
+function theirChance(ch, player, keeper, scores) {
+  return new Promise((resolve) => {
+    const s = newScene(ch, { shirt: '#ff4d5e', labelColor: '#ffb0b8', label: `${player.symbol} ${pct(player.e, 1)}`, keeperShirt: '#b8ff3c', keeperLabel: keeper.symbol, defShirt: '#b8ff3c' });
+    if (scores) s.defenders = [];
+    scene = s;
+    $('#mHint').innerHTML = `<b>${esc(player.symbol)}</b> breaks through for them… <b>${esc(keeper.symbol)}</b> in goal.`;
+    setTimeout(() => {
+      startShot(s, ch.minute % 2 ? GOAL.l + 18 : GOAL.r - 18, 2, player.sho, 0.5);
+      s.shot.kspeed = scores ? 0.03 : 0.6; s.shot.delay = scores ? 250 : 0;
+    }, 900);
+    s.onFrame = () => {
+      checkFlight(s);
+      if (s.shot?.result) { const r = scores ? 'goal' : (s.shot.result === 'goal' ? 'saved' : s.shot.result); s.onFrame = null; setTimeout(() => resolve(r), 350); }
+    };
+  });
+}
+
+async function showBoard(text, color, sub) {
+  const b = $('#mBoard');
+  b.innerHTML = `<span style="color:${color}">${text}</span>${sub ? `<small>${sub}</small>` : ''}`;
+  b.classList.add('on'); await sleep(1500); b.classList.remove('on'); await sleep(200);
+}
+
+async function runClock(from, to) {
+  const step = Math.max(1, Math.round((to - from) / 12));
+  for (let m = from; m < to; m += step) { $('#mClock').textContent = `${m}'`; await sleep(60); }
+  $('#mClock').textContent = `${to}'`;
+}
+
+// ── Match and substitutions ─────────────────────────────────────────────────
+const M = { subs: null, wantSub: false };
+
+function subsInfo() {
+  const st = M.subs;
+  $('#mSubsInfo').textContent = `Subs ${st.used}/${PLAY.maxSubs} · stoppages ${st.windows}/${PLAY.subWindows}`;
+  const out = st.used >= PLAY.maxSubs || !S.squad.bench.length;
+  $('#mSubsBtn').disabled = out;
+  $('#mSubsBtn').textContent = M.wantSub ? 'At next stoppage…' : 'Substitution';
+}
+
+/** The substitution sheet. Resolves when the Manager closes it. */
+function subSheet(halfTime, minute) {
+  return new Promise((resolve) => {
+    let sel = {}, made = 0;
+    const sheet = $('#mSheet');
+    const draw = () => {
+      const sq = S.squad, st = M.subs;
+      const opts = { halfTime, windowOpen: made > 0 };
+      const thr = S.data.me.thr;
+      sheet.innerHTML = `
+        <h2 style="margin-top:0">${halfTime ? 'Half-time' : `Stoppage · ${minute}'`}</h2>
+        <p class="small muted" style="margin-top:0">${st.used}/${PLAY.maxSubs} substitutions used · ${st.windows}/${PLAY.subWindows} stoppages${halfTime ? ' (half-time is free)' : ''}. Pick a player to take off, then one to bring on.</p>
+        <div class="cols">
+          <div><div class="small muted" style="margin-bottom:4px">On the pitch</div>
+            ${sq.xi.map((p, i) => `<div class="pl ${sel.slot === i ? 'sel' : ''}" data-slot="${i}"><span class="role">${ROLES[i]}</span><span class="sym" style="color:${colorOf(p)}">${esc(p.symbol)}${outOfPosition(p, ROLES[i]) ? ' !' : ''}</span><span class="small ${cls(p.e)}">${pct(p.e, 1)}</span></div>`).join('')}
+          </div>
+          <div><div class="small muted" style="margin-bottom:4px">Bench</div>
+            ${sq.bench.map((p, i) => {
+              const off = st.off.includes(p.id);
+              const why = sel.slot !== undefined ? subBlocked(sq, st, sel.slot, i, opts) : off ? 'off' : null;
+              const q = sel.slot !== undefined && !why ? ` · chance ${Math.round(chanceQuality(p, ROLES[sel.slot], thr) * 100)}` : '';
+              return `<div class="pl ${why ? 'out' : ''}" data-bench="${i}" title="${esc(why || '')}"><span class="sym" style="color:${colorOf(p)}">${esc(p.symbol)}</span><span class="small ${cls(p.e)}">${pct(p.e, 1)}${q}</span></div>`;
+            }).join('') || '<p class="small muted">No substitutes.</p>'}
+          </div>
+        </div>
+        <button class="primary" id="sheetDone" style="margin-top:12px">${halfTime ? 'Start the second half' : 'Back to the match'}</button>`;
+      sheet.querySelectorAll('[data-slot]').forEach((el) => (el.onclick = () => { sel = { slot: +el.dataset.slot }; draw(); }));
+      sheet.querySelectorAll('[data-bench]').forEach((el) => (el.onclick = () => {
+        if (sel.slot === undefined) return toast('Pick the player coming off first');
+        try {
+          const r = substitute(S.squad, M.subs, sel.slot, +el.dataset.bench, opts);
+          S.squad = r.squad; M.subs = r.state; made++; sel = {};
+          subsInfo(); draw();
+        } catch (e) { toast(e.message); }
+      }));
+      $('#sheetDone').onclick = () => { sheet.classList.remove('on'); resolve(); };
+    };
+    sheet.classList.add('on');
+    draw();
+  });
+}
+
+async function playMatch() {
+  const round = S.save.round, fx = myFixture(round);
+  if (!fx) return;
+  const homeIsMe = fx[0] === 0, oppI = homeIsMe ? fx[1] : fx[0];
+  const opp = S.sides[oppI], me = S.data.me;
+  const lineupBefore = S.squad;
+  const us = sideFor(0), them = sideFor(oppI);
+  M.subs = freshSubs(); M.wantSub = false;
+  $('#match').classList.add('on'); $('#mFt').classList.remove('on'); $('#mSheet').classList.remove('on'); fitCanvas();
+  $('#mHome').textContent = homeIsMe ? me.name : opp.name;
+  $('#mAway').textContent = homeIsMe ? opp.name : me.name;
+  $('#mSubsBtn').onclick = () => { M.wantSub = true; subsInfo(); };
+  subsInfo();
+  const g = { us: 0, them: 0 };
+  const showScore = () => ($('#mScore').textContent = homeIsMe ? `${g.us} – ${g.them}` : `${g.them} – ${g.us}`);
+  showScore();
+  startLoop();
+  const timeline = [
+    ...us.plan.chances.map((c) => ({ ...c, side: 'us' })),
+    ...them.plan.chances.map((c) => ({ ...c, side: 'them' })),
+  ].sort((a, b) => a.minute - b.minute || (a.side === 'us' ? -1 : 1));
+  let clock = 0, halfDone = false;
+  const scorers = [];
+  const pause = async (minute, half) => { M.wantSub = false; subsInfo(); await subSheet(half, minute); };
+  for (const ch of timeline) {
+    if (!halfDone && ch.minute > 45) {
+      scene = null; await runClock(clock, 45); clock = 45; halfDone = true;
+      $('#mHint').textContent = 'Half-time.';
+      await pause(45, true);
+    }
+    scene = null;
+    $('#mHint').textContent = '';
+    await runClock(clock, ch.minute); clock = ch.minute;
+    if (M.wantSub) await pause(ch.minute, false);
+    // The best player in the line right now takes the chance.
+    const ours = ch.side === 'us';
+    const xi = ours ? S.squad.xi : them.xi, thr = ours ? me.thr : opp.thr;
+    const slot = shooterFor(xi, ch.line, thr);
+    const player = xi[slot];
+    const quality = chanceQuality(player, ROLES[slot], thr);
+    const shape = { ...ch, ...chanceShape(quality), quality, role: ROLES[slot] };
+    const res = ours
+      ? await ourChance(shape, player, them.xi[0])
+      : await theirChance(shape, player, S.squad.xi[0], quality - keeperBonus(S.squad.xi) >= PLAY.simConvert);
+    if (res === 'goal') { g[ch.side]++; scorers.push({ symbol: player.symbol, side: ch.side, minute: ch.minute }); }
+    showScore();
+    const color = res === 'goal' ? (ours ? '#b8ff3c' : '#ff4d5e') : '#eaf5ec';
+    const words = { goal: 'GOAL!', saved: 'SAVED', blocked: 'BLOCKED', wide: 'WIDE', over: 'OVER THE BAR', gone: 'CHANCE GONE' };
+    await showBoard(words[res], color, res === 'goal' ? `${esc(player.symbol)} ${ch.minute}'` : '');
+  }
+  scene = null;
+  await runClock(clock, 90);
+  // Back to the chosen starting XI for the next match.
+  const played = S.squad;
+  S.squad = lineupBefore;
+  fullTime(me, opp, g, scorers, played, them);
+}
+
+function fullTime(me, opp, g, scorers, played, them) {
+  const stars = playStars(g.us, g.them);
+  const everyone = [...played.xi.map((p) => ({ ...p, team: me.name })), ...them.xi.map((p) => ({ ...p, team: opp.name }))].filter((p) => p.mint);
+  const motm = everyone.sort((a, b) => b.e - a.e)[0];
+  const result = g.us > g.them ? 'WIN' : g.us < g.them ? 'LOSS' : 'DRAW';
+  const ft = $('#mFt');
+  ft.innerHTML = `
+    <div class="muted small">FULL TIME</div>
+    <div class="big" style="font-size:56px;color:${result === 'WIN' ? 'var(--lime)' : result === 'LOSS' ? 'var(--red)' : 'var(--text)'}">${result}</div>
+    <div class="big" style="font-size:34px">${g.us} – ${g.them}</div>
+    <div class="stars">${[0, 1, 2].map((i) => `<span class="${i < stars ? '' : 'off'}">★</span>`).join('')}</div>
+    ${scorers.length ? `<p class="small muted">${scorers.map((s) => `${s.side === 'us' ? '⚽' : '·'} ${esc(s.symbol)} ${s.minute}'`).join('  ')}</p>` : ''}
+    ${motm ? `<p>Player of the match: <b>${esc(motm.symbol)}</b> (${esc(motm.team)}), <span class="${cls(motm.e)}">${pct(motm.e)}</span> vs the market</p>` : ''}
+    <p class="small muted">Substitutions made: ${M.subs.used}</p>
+    <button class="primary" id="ftDone" style="width:100%;max-width:280px">Back to the league</button>
+    <div class="attr">Market data by CoinGecko API</div>`;
+  ft.classList.add('on');
+  $('#mHint').textContent = '';
+  finishRound(g);
+  $('#ftDone').onclick = () => { $('#match').classList.remove('on'); S.tab = 'league'; render(); };
+}
+
+// ── Boot ────────────────────────────────────────────────────────────────────
+document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.tab; S.sel = null; render(); window.scrollTo(0, 0); }));
+const q = new URLSearchParams(location.search);
+if (q.get('wallet')) start(q.get('wallet'), q.get('name') || undefined); else render();
+</script>
+</body>
+</html>

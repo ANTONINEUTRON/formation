@@ -80,6 +80,12 @@ export class FakeCoinGecko implements CoinGeckoApi {
     return out;
   }
 
+  async tokenQuotes(addresses: readonly string[]): Promise<Record<string, { price: number; change24h: number }>> {
+    const out: Record<string, { price: number; change24h: number }> = {};
+    for (const a of addresses) if (this.prices[a] !== undefined) out[a] = { price: this.prices[a], change24h: 0 };
+    return out;
+  }
+
   async simplePrices(): Promise<Record<string, number>> {
     return {};
   }

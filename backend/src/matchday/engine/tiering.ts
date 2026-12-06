@@ -33,8 +33,8 @@ export interface Eligibility {
 }
 
 /**
- * Checks the spec's rules. Memecoins and stablecoins never reach here: the
- * allowlist keeps them out.
+ * Checks the spec's rules. Stablecoins never reach here: the allowlist keeps
+ * them out. Memecoins on the allowlist face stricter limits.
  */
 export function checkEligibility(
   input: EligibilityInput,
@@ -49,12 +49,16 @@ export function checkEligibility(
   // the catalogue only lists large US companies, so xStocks skip this rule.
   const ownCap = input.marketCapUsd ?? 0;
   const cap = Math.max(ownCap, input.underlyingMarketCapUsd ?? 0);
-  if (input.group !== 'xstock' && cap < limits.minMarketCapUsd) reasons.push('market_cap');
+  const meme = input.group === 'meme';
+  const minCap = meme ? limits.meme.minMarketCapUsd : limits.minMarketCapUsd;
+  if (input.group !== 'xstock' && cap < minCap) reasons.push('market_cap');
 
-  if ((input.volume24hUsd ?? 0) < limits.minVolume24hUsd) reasons.push('volume_24h');
+  const minVolume = meme ? limits.meme.minVolume24hUsd : limits.minVolume24hUsd;
+  if ((input.volume24hUsd ?? 0) < minVolume) reasons.push('volume_24h');
 
-  const minLiquidity =
-    input.group === 'xstock' || input.group === 'rwa'
+  const minLiquidity = meme
+    ? limits.meme.minLiquidityUsd
+    : input.group === 'xstock' || input.group === 'rwa'
       ? limits.minLiquidityUsd.xstockOrRwa
       : limits.minLiquidityUsd.crypto;
   if ((input.liquidityUsd ?? 0) < minLiquidity) reasons.push('liquidity');
@@ -81,13 +85,16 @@ export interface TierInput {
  * An override always wins. Ties in σ30 break on id, so the result never
  * depends on input order.
  */
-export function assignTiers(pool: readonly TierInput[], rules = TIERING): Map<string, Tier> {
+export function assignTiers(all: readonly TierInput[], rules = TIERING): Map<string, Tier> {
+  // Memecoins always play Momentum and don't take places in the ranking.
+  const tiers = new Map<string, Tier>();
+  for (const a of all) if (a.group === 'meme') tiers.set(a.id, 'momentum');
+  const pool = all.filter((a) => a.group !== 'meme');
   const sigmas = pool.map((a) => a.sigma30);
   const byVolatility = [...pool].sort((a, b) => b.sigma30 - a.sigma30 || a.id.localeCompare(b.id));
   const momentumCount = Math.round(pool.length * rules.momentumShare);
   const momentum = new Set(byVolatility.slice(0, momentumCount).map((a) => a.id));
 
-  const tiers = new Map<string, Tier>();
   for (const asset of pool) {
     let tier: Tier;
     if (momentum.has(asset.id)) {

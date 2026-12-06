@@ -126,6 +126,8 @@ export function buildAssetDays(input: DayInput): AssetDay[] {
 
   // Tiers rank the eligible pool. xStocks keep their catalogue tier.
   const eligible = rows.filter((r) => r.eligible && r.sigma30 !== null);
+  // Memecoins play but are not part of the market.
+  const marketPool = eligible.filter((r) => r.entry.group !== 'meme');
   const ranked = assignTiers(
     eligible.map((r) => ({
       id: r.entry.mint,
@@ -142,12 +144,12 @@ export function buildAssetDays(input: DayInput): AssetDay[] {
   // Form needs the market's daily return: the football-weighted tier average
   // of the eligible pool (DECISION: one market for scouting, whatever the sport).
   const marketByDay = new Map<number, number>();
-  const days = new Set(eligible.flatMap((r) => [...r.byDay.keys()]));
+  const days = new Set(marketPool.flatMap((r) => [...r.byDay.keys()]));
   for (const day of days) {
     let weighted = 0;
     let weight = 0;
     for (const tier of TIERS) {
-      const moves = eligible
+      const moves = marketPool
         .filter((r) => tierOf(r) === tier)
         .map((r) => dayReturn(r.byDay, day))
         .filter((m): m is number => m !== null);

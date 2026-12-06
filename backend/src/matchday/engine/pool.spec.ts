@@ -157,3 +157,24 @@ describe('ratings', () => {
     }
   });
 });
+
+describe('memecoins', () => {
+  const base = { hasSolanaAddress: true, volume24hUsd: 10_000_000, liquidityUsd: 5_000_000, historyDays: 30 };
+
+  it('need an established market cap, volume and liquidity', () => {
+    expect(checkEligibility({ ...base, group: 'meme', marketCapUsd: 2_000_000_000 }).eligible).toBe(true);
+    expect(checkEligibility({ ...base, group: 'meme', marketCapUsd: 100_000_000 }).reasons).toEqual(['market_cap']);
+    expect(checkEligibility({ ...base, group: 'solana_utility', marketCapUsd: 100_000_000 }).eligible).toBe(true);
+    expect(
+      checkEligibility({ ...base, group: 'meme', marketCapUsd: 2_000_000_000, volume24hUsd: 1_000_000, liquidityUsd: 1_000_000 }).reasons,
+    ).toEqual(['volume_24h', 'liquidity']);
+  });
+
+  it('always play Momentum and take no place in the ranking', () => {
+    const calm = (id: string, sigma30: number) => ({ id, group: 'solana_utility' as const, sigma30, marketCapUsd: 1e9 });
+    const pool = [calm('a', 0.01), calm('b', 0.02), calm('c', 0.03), { id: 'bonk', group: 'meme' as const, sigma30: 0.005, marketCapUsd: 2e9 }];
+    const tiers = assignTiers(pool);
+    expect(tiers.get('bonk')).toBe('momentum');
+    expect(tiers.get('c')).toBe('momentum');
+  });
+});

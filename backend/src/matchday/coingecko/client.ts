@@ -195,6 +195,29 @@ export class CoinGeckoClient {
     return out;
   }
 
+  /**
+   * Price and 24h change (percent) by Solana mint, batched. Assets without
+   * both are left out.
+   */
+  async tokenQuotes(addresses: readonly string[]): Promise<Record<string, { price: number; change24h: number }>> {
+    const out: Record<string, { price: number; change24h: number }> = {};
+    for (const chunk of chunks(addresses, 50)) {
+      const body = await this.get<Record<string, { usd?: number | null; usd_24h_change?: number | null }>>(
+        '/simple/token_price/solana',
+        '/simple/token_price/solana',
+        { contract_addresses: chunk.join(','), vs_currencies: 'usd', include_24hr_change: 'true' },
+        TTL.live * 3,
+      );
+      for (const address of chunk) {
+        const row = body[address] ?? body[address.toLowerCase()];
+        if (typeof row?.usd === 'number' && row.usd > 0 && typeof row.usd_24h_change === 'number') {
+          out[address] = { price: row.usd, change24h: row.usd_24h_change };
+        }
+      }
+    }
+    return out;
+  }
+
   /** Live USD prices by CoinGecko id, for assets priced off-chain. */
   async simplePrices(ids: readonly string[], fresh = false): Promise<Record<string, number>> {
     const out: Record<string, number> = {};

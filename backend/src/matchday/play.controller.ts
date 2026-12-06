@@ -1,0 +1,87 @@
+import { readFile } from 'node:fs/promises';
+import { BadRequestException, Controller, Get, Header, Inject, NotFoundException, Param, Query } from '@nestjs/common';
+import { PublicKey } from '@solana/web3.js';
+import { CONFIG } from '../core/config.js';
+import type { AppConfig } from '../core/config.js';
+import { MatchdayPlayService } from './play.service.js';
+
+const PAGE = new URL('../../public/matchday-play.html', import.meta.url);
+
+/**
+ * The browser-safe engine modules the page imports, by URL path under
+ * /matchday. They only import each other (server imports are type-only).
+ */
+const MODULES: Record<string, URL> = {
+  'config.js': new URL('./config.js', import.meta.url),
+  'engine/moments.js': new URL('./engine/moments.js', import.meta.url),
+  'engine/match.js': new URL('./engine/match.js', import.meta.url),
+  'engine/market.js': new URL('./engine/market.js', import.meta.url),
+  'engine/stats.js': new URL('./engine/stats.js', import.meta.url),
+};
+
+function checkWallet(wallet: string): string {
+  try {
+    return new PublicKey(wallet).toBase58();
+  } catch {
+    throw new BadRequestException('Not a Solana address');
+  }
+}
+
+/**
+ * The play-when-you-want prototype. Test instance only: every route is a 404
+ * unless MATCHDAY_ENABLED is set.
+ */
+@Controller('matchday')
+export class MatchdayPlayController {
+  constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly play: MatchdayPlayService,
+  ) {}
+
+  private gate() {
+    if (!this.config.matchdayEnabled) throw new NotFoundException();
+  }
+
+  @Get('play')
+  @Header('content-type', 'text/html; charset=utf-8')
+  @Header('cache-control', 'no-cache')
+  async page(): Promise<string> {
+    this.gate();
+    return readFile(PAGE, 'utf8');
+  }
+
+  @Get('config.js')
+  @Header('content-type', 'text/javascript; charset=utf-8')
+  async config_() {
+    this.gate();
+    return readFile(MODULES['config.js'], 'utf8');
+  }
+
+  @Get('engine/:file')
+  @Header('content-type', 'text/javascript; charset=utf-8')
+  async engine(@Param('file') file: string) {
+    this.gate();
+    const url = MODULES[`engine/${file}`];
+    if (!url) throw new NotFoundException();
+    return readFile(url, 'utf8');
+  }
+
+  @Get('pool')
+  async pool() {
+    this.gate();
+    return this.play.getPool();
+  }
+
+  @Get('demo-managers')
+  async demoManagers() {
+    this.gate();
+    return this.play.demoManagers();
+  }
+
+  @Get('league/:wallet')
+  async league(@Param('wallet') wallet: string, @Query('name') name?: string) {
+    this.gate();
+    const address = checkWallet(wallet);
+    return this.play.league(address, (name ?? '').trim().slice(0, 24) || `${address.slice(0, 4)}…${address.slice(-4)}`);
+  }
+}

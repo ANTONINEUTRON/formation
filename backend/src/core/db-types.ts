@@ -33,7 +33,7 @@ export interface UsersTable {
 export type StockIssuer = 'xstocks' | 'backpack' | 'native' | 'rwa';
 
 /** Where an asset sits in the Matchday pool (matchday/config.ts AssetGroup). */
-export type MatchdayGroup = 'crypto_major' | 'solana_utility' | 'xstock' | 'rwa';
+export type MatchdayGroup = 'crypto_major' | 'solana_utility' | 'xstock' | 'rwa' | 'meme';
 
 export interface XStocksTable {
   mint: string;

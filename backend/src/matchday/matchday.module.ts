@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MatchdayAssetsService } from './assets.service.js';
 import { coingeckoProvider, COINGECKO } from './coingecko/coingecko.provider.js';
+import { MatchdayPlayController } from './play.controller.js';
+import { MatchdayPlayService } from './play.service.js';
 import { MatchdayPricesService } from './prices.service.js';
 
 /**
@@ -8,7 +10,8 @@ import { MatchdayPricesService } from './prices.service.js';
  * matches each US session, scored against a CoinGecko-priced market.
  */
 @Module({
-  providers: [coingeckoProvider, MatchdayAssetsService, MatchdayPricesService],
+  controllers: [MatchdayPlayController],
+  providers: [coingeckoProvider, MatchdayAssetsService, MatchdayPricesService, MatchdayPlayService],
   exports: [COINGECKO, MatchdayAssetsService, MatchdayPricesService],
 })
 export class MatchdayModule {}

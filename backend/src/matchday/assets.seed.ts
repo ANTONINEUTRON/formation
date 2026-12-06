@@ -1,5 +1,6 @@
 /**
- * Matchday asset allowlist (spec §3.1). No memecoins, no pure stablecoins.
+ * Matchday asset allowlist (spec §3.1). No pure stablecoins; memecoins only
+ * if established (ELIGIBILITY.meme).
  *
  * CoinGecko ids are resolved from the mint by the daily refresh
  * (coins/list?include_platform=true); a mint CoinGecko does not know fails
@@ -38,4 +39,12 @@ export const SEED_ASSETS: readonly SeedAsset[] = [
   { symbol: 'DRIFT', name: 'Drift', mint: 'DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7', decimals: 6, group: 'solana_utility' },
   { symbol: 'USDY', name: 'Ondo US Dollar Yield (T-bills)', mint: 'A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6', decimals: 6, group: 'rwa', tierOverride: 'blue_chip' },
   { symbol: 'GLDx', group: 'rwa' },
+  // Established Solana memecoins only; ELIGIBILITY.meme sets the bar.
+  { symbol: 'BONK', name: 'Bonk', mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', decimals: 5, group: 'meme' },
+  { symbol: 'WIF', name: 'dogwifhat', mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', decimals: 6, group: 'meme' },
+  { symbol: 'POPCAT', name: 'Popcat', mint: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr', decimals: 9, group: 'meme' },
+  { symbol: 'PENGU', name: 'Pudgy Penguins', mint: '2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv', decimals: 6, group: 'meme' },
+  { symbol: 'FARTCOIN', name: 'Fartcoin', mint: '9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump', decimals: 6, group: 'meme' },
+  { symbol: 'TRUMP', name: 'Official Trump', mint: '6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN', decimals: 6, group: 'meme' },
+  { symbol: 'MEW', name: 'cat in a dogs world', mint: 'MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5', decimals: 5, group: 'meme' },
 ];

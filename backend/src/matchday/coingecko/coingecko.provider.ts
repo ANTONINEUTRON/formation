@@ -12,7 +12,14 @@ export const COINGECKO = Symbol('COINGECKO');
 /** What Matchday needs from CoinGecko. */
 export type CoinGeckoApi = Pick<
   CoinGeckoClient,
-  'coinsList' | 'markets' | 'marketChart' | 'tokenPools' | 'tokenPrices' | 'simplePrices' | 'poolMinuteCandles'
+  | 'coinsList'
+  | 'markets'
+  | 'marketChart'
+  | 'tokenPools'
+  | 'tokenPrices'
+  | 'tokenQuotes'
+  | 'simplePrices'
+  | 'poolMinuteCandles'
 >;
 
 /**

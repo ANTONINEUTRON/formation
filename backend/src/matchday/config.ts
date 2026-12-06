@@ -10,8 +10,8 @@ export type Tier = 'blue_chip' | 'balanced' | 'momentum';
 export const TIERS: readonly Tier[] = ['blue_chip', 'balanced', 'momentum'];
 
 /** Asset groups in the pool. Only xStocks trade on US hours. */
-export type AssetGroup = 'crypto_major' | 'solana_utility' | 'xstock' | 'rwa';
-export const ASSET_GROUPS: readonly AssetGroup[] = ['crypto_major', 'solana_utility', 'xstock', 'rwa'];
+export type AssetGroup = 'crypto_major' | 'solana_utility' | 'xstock' | 'rwa' | 'meme';
+export const ASSET_GROUPS: readonly AssetGroup[] = ['crypto_major', 'solana_utility', 'xstock', 'rwa', 'meme'];
 
 export const ELIGIBILITY = {
   minMarketCapUsd: 50_000_000,
@@ -19,6 +19,40 @@ export const ELIGIBILITY = {
   /** Sum of the top Solana DEX pools. */
   minLiquidityUsd: { crypto: 500_000, xstockOrRwa: 250_000 },
   minHistoryDays: 30,
+  /**
+   * Memecoins must be established, not just listed: a much larger market cap,
+   * volume and on-chain liquidity than other tokens. They always play
+   * Momentum and are left out of "the market".
+   */
+  meme: { minMarketCapUsd: 500_000_000, minVolume24hUsd: 5_000_000, minLiquidityUsd: 2_000_000 },
+};
+
+/**
+ * Play-when-you-want matches: standard football, eleven a side with
+ * substitutes (IFAB Law 3).
+ */
+export const PLAY = {
+  /** The default Formation shape (domain/sport.ts DEFAULT_FORMATION). */
+  formation: { def: 4, mid: 4, fwd: 2 },
+  /** Named substitutes. */
+  bench: 7,
+  /** Substitutions per match, made in at most three stoppages; half-time is a free window. */
+  maxSubs: 5,
+  subWindows: 3,
+  /** Portfolio balance: at most this many memecoins start, and in the whole squad. */
+  memeStartMax: 2,
+  memeSquadMax: 3,
+  /** Quality lost by a player out of position (tier differs from the role's). */
+  outOfPosition: 0.1,
+  /** Each keeper DEF point above 50 takes this off the other side's chances. */
+  keeperPerDef: 1 / 250,
+  minChances: 2,
+  maxChances: 6,
+  baseChances: 3,
+  /** Simulated sides score chances at least this good. */
+  simConvert: 0.5,
+  /** Which line a chance falls to, out of 10: forwards most, defenders least. */
+  lineWeights: { FWD: 6, MID: 3, DEF: 1 },
 };
 
 export const TIERING = {
