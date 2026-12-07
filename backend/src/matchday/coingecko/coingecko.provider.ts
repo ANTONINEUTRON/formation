@@ -20,6 +20,11 @@ export type CoinGeckoApi = Pick<
   | 'tokenQuotes'
   | 'simplePrices'
   | 'poolMinuteCandles'
+  | 'poolCandles'
+  | 'coinPrices'
+  | 'globalMarketCap'
+  | 'categories'
+  | 'tokensMulti'
 >;
 
 /**

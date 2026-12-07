@@ -4,8 +4,10 @@ import { PublicKey } from '@solana/web3.js';
 import { CONFIG } from '../core/config.js';
 import type { AppConfig } from '../core/config.js';
 import { MatchdayPlayService } from './play.service.js';
+import { MatchdayReportService, OPPONENTS, type Opponent, type ReportWindow } from './report.service.js';
 
 const PAGE = new URL('../../public/matchday-play.html', import.meta.url);
+const REPORT_PAGE = new URL('../../public/matchday-report.html', import.meta.url);
 const GAME = new URL('../../public/matchday-game.js', import.meta.url);
 /** three.js r170 (MIT), served by us so the game never waits on a CDN. */
 const THREE_JS = new URL('../../public/vendor/three.module.min.js', import.meta.url);
@@ -39,6 +41,7 @@ export class MatchdayPlayController {
   constructor(
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly play: MatchdayPlayService,
+    private readonly reports: MatchdayReportService,
   ) {}
 
   private gate() {
@@ -95,6 +98,31 @@ export class MatchdayPlayController {
   async demoManagers() {
     this.gate();
     return this.play.demoManagers();
+  }
+
+  @Get('report')
+  @Header('content-type', 'text/html; charset=utf-8')
+  @Header('cache-control', 'no-cache')
+  async reportPage(): Promise<string> {
+    this.gate();
+    return readFile(REPORT_PAGE, 'utf8');
+  }
+
+  /** A wallet's Matchday Report: ?window=1d|7d&vs=market|sol|btc|eth. */
+  @Get('report/:wallet')
+  async report(@Param('wallet') wallet: string, @Query('window') window = '1d', @Query('vs') vs = 'market') {
+    this.gate();
+    const address = checkWallet(wallet);
+    if (window !== '1d' && window !== '7d') throw new BadRequestException('window must be 1d or 7d');
+    if (!(vs in OPPONENTS)) throw new BadRequestException(`vs must be one of ${Object.keys(OPPONENTS).join(', ')}`);
+    try {
+      return await this.reports.report(address, window as ReportWindow, vs as Opponent);
+    } catch (e) {
+      if (e instanceof Error && /No priced tokens|No price history|None of these holdings|Not enough price history/.test(e.message)) {
+        throw new BadRequestException(e.message);
+      }
+      throw e;
+    }
   }
 
   @Get('league/:wallet')

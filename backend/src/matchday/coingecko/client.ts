@@ -101,6 +101,16 @@ export interface Candle {
   volume: number;
 }
 
+export interface OnchainToken {
+  address: string;
+  symbol: string;
+  name: string;
+  image: string | null;
+  priceUsd: number;
+  liquidityUsd: number;
+  topPool: string;
+}
+
 /** Solana platform key in /coins/list?include_platform=true. */
 export const SOLANA_PLATFORM = 'solana';
 
@@ -268,6 +278,88 @@ export class CoinGeckoClient {
     return rows
       .map(([t, open, high, low, close, volume]) => ({ at: t * 1000, open, high, low, close, volume }))
       .sort((a, b) => a.at - b.at);
+  }
+
+  /**
+   * Candles for a Solana pool at any timeframe, oldest first, with a cache
+   * lifetime the caller chooses (recent windows must stay fresh).
+   */
+  async poolCandles(
+    pool: string,
+    options: { timeframe: 'minute' | 'hour' | 'day'; aggregate?: number; limit?: number; token?: string; ttl?: number },
+  ): Promise<Candle[]> {
+    const params: Record<string, string> = {
+      aggregate: String(options.aggregate ?? 1),
+      limit: String(options.limit ?? 200),
+      currency: 'usd',
+    };
+    if (options.token) params.token = options.token;
+    const body = await this.get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
+      `/onchain/networks/solana/pools/${encodeURIComponent(pool)}/ohlcv/${options.timeframe}`,
+      `/onchain/networks/solana/pools/{pool}/ohlcv/${options.timeframe}`,
+      params,
+      options.ttl ?? 5 * MINUTE,
+    );
+    return (body.data?.attributes?.ohlcv_list ?? [])
+      .map(([t, open, high, low, close, volume]) => ({ at: t * 1000, open, high, low, close, volume }))
+      .sort((a, b) => a.at - b.at);
+  }
+
+  /**
+   * Token details by Solana mint, 30 per call: symbol, name, logo, price,
+   * liquidity and the largest pool. Unknown mints are left out.
+   */
+  async tokensMulti(addresses: readonly string[]): Promise<OnchainToken[]> {
+    const out: OnchainToken[] = [];
+    for (const chunk of chunks(addresses, 30)) {
+      const body = await this.get<{ data?: { attributes: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } }[] }>(
+        `/onchain/networks/solana/tokens/multi/${chunk.map(encodeURIComponent).join(',')}`,
+        '/onchain/networks/solana/tokens/multi/{addresses}',
+        {},
+        TTL.live * 3,
+      );
+      for (const t of body.data ?? []) {
+        const a = t.attributes;
+        const price = Number(a.price_usd);
+        const pool = t.relationships?.top_pools?.data?.[0]?.id?.replace(/^solana_/, '');
+        if (!(price > 0) || !pool) continue;
+        out.push({
+          address: String(a.address),
+          symbol: String(a.symbol ?? ''),
+          name: String(a.name ?? ''),
+          image: typeof a.image_url === 'string' && a.image_url.startsWith('http') ? a.image_url : null,
+          priceUsd: price,
+          liquidityUsd: Number(a.total_reserve_in_usd) || 0,
+          topPool: pool,
+        });
+      }
+    }
+    return out;
+  }
+
+  /** Price history for a coin with CoinGecko's automatic granularity (5-minute for 1 day, hourly up to 90). */
+  async coinPrices(id: string, days: number): Promise<[number, number][]> {
+    const body = await this.get<MarketChart>(`/coins/${encodeURIComponent(id)}/market_chart`, '/coins/{id}/market_chart', {
+      vs_currency: 'usd',
+      days: String(days),
+    }, 5 * MINUTE);
+    return body.prices ?? [];
+  }
+
+  /** Total crypto market cap over time: "the market" as one number. */
+  async globalMarketCap(days: number): Promise<[number, number][]> {
+    const body = await this.get<{ market_cap_chart?: { market_cap?: [number, number][] } }>(
+      '/global/market_cap_chart',
+      '/global/market_cap_chart',
+      { vs_currency: 'usd', days: String(days) },
+      5 * MINUTE,
+    );
+    return body.market_cap_chart?.market_cap ?? [];
+  }
+
+  /** Market categories (sectors) with their 24h market-cap change. */
+  async categories(): Promise<{ id: string; name: string; market_cap: number | null; market_cap_change_24h: number | null }[]> {
+    return this.get('/coins/categories', '/coins/categories', { order: 'market_cap_desc' }, 10 * MINUTE);
   }
 
   // ── Transport ─────────────────────────────────────────────────────────────

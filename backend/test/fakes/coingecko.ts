@@ -90,6 +90,32 @@ export class FakeCoinGecko implements CoinGeckoApi {
     return {};
   }
 
+  async poolCandles(pool: string): Promise<Candle[]> {
+    this.calls.push(`candles:${pool}`);
+    return this.candles[pool] ?? [];
+  }
+
+  /** Benchmark series by coin id (or 'global' for the total market). */
+  series: Record<string, [number, number][]> = {};
+
+  async coinPrices(id: string): Promise<[number, number][]> {
+    return this.series[id] ?? [];
+  }
+
+  async globalMarketCap(): Promise<[number, number][]> {
+    return this.series.global ?? [];
+  }
+
+  tokens: import('../../src/matchday/coingecko/client.js').OnchainToken[] = [];
+
+  async tokensMulti(addresses: readonly string[]) {
+    return this.tokens.filter((t) => addresses.includes(t.address));
+  }
+
+  async categories(): Promise<{ id: string; name: string; market_cap: number | null; market_cap_change_24h: number | null }[]> {
+    return [];
+  }
+
   async poolMinuteCandles(pool: string): Promise<Candle[]> {
     this.calls.push(`candles:${pool}`);
     return this.candles[pool] ?? [];
