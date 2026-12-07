@@ -70,6 +70,10 @@
   #game > div { display: none !important; } /* the game's HTML tags; the compositor draws them */
   .clipbar { display: flex; gap: 8px; padding: 10px; }
   .clipbar button { padding: 9px 14px; }
+  /* ?clip=1: only the highlights, for the app to embed (it has its own close). */
+  body.cliponly .app { display: none; }
+  body.cliponly #clipClose { display: none; }
+  body.cliponly #stage { max-height: calc(100vh - 60px); }
 </style>
 </head>
 <body>
@@ -98,7 +102,7 @@ const API = location.pathname.replace(/\/report\/?$/, '');
 const pct = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)}%`;
 const usd = (x) => `$${x.toLocaleString(undefined, { maximumFractionDigits: x < 100 ? 2 : 0 })}`;
 const cls = (x) => (x >= 0 ? 'up' : 'down');
-const S = { window: '1d', vs: 'market', data: null, wallet: null, name: null };
+const S = { window: '1d', vs: 'market', data: null, wallet: null, name: null, clipOnly: false };
 
 async function api(path) {
   const r = await fetch(API + path);
@@ -203,9 +207,13 @@ async function load(wallet, name) {
   $('#view').innerHTML = '<div class="spin"></div><p class="muted" style="text-align:center">Reading the wallet and replaying the prices…</p>';
   try {
     S.data = await api(`/report/${encodeURIComponent(wallet)}?window=${S.window}&vs=${S.vs}`);
-    history.replaceState(null, '', `?wallet=${encodeURIComponent(wallet)}&window=${S.window}&vs=${S.vs}${name ? `&name=${encodeURIComponent(name)}` : ''}`);
+    history.replaceState(null, '', `?wallet=${encodeURIComponent(wallet)}&window=${S.window}&vs=${S.vs}${name ? `&name=${encodeURIComponent(name)}` : ''}${S.clipOnly ? '&clip=1' : ''}`);
     renderReport();
-  } catch (e) { renderStart(e.message); }
+    if (S.clipOnly) playClip();
+  } catch (e) {
+    if (S.clipOnly) { $('#clip').classList.add('on'); $('#game').textContent = e.message; return; }
+    renderStart(e.message);
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────────────────
@@ -509,6 +517,7 @@ $('#clipSave').onclick = async () => {
 const q = new URLSearchParams(location.search);
 if (q.get('window') === '7d') S.window = '7d';
 if (['market', 'sol', 'btc', 'eth'].includes(q.get('vs'))) S.vs = q.get('vs');
+if (q.get('clip') === '1' && q.get('wallet')) { S.clipOnly = true; document.body.classList.add('cliponly'); }
 if (q.get('wallet')) load(q.get('wallet'), q.get('name') || undefined); else renderStart();
 </script>
 </body>
