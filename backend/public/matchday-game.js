@@ -198,8 +198,13 @@ function animate(f, speed, dt, mode) {
 }
 
 // ── The game ────────────────────────────────────────────────────────────────
-export function createGame(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+/**
+ * opts.afterRender(view): called after every frame with the WebGL canvas and
+ * the visible name tags ({x, y, symbol, e, big, color} in CSS pixels), so a
+ * page can composite the picture with captions and record it.
+ */
+export function createGame(container, opts = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: !!opts.afterRender });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
@@ -565,10 +570,12 @@ export function createGame(container) {
   function updateTags() {
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
     const v = new THREE.Vector3();
+    const visible = [];
     for (const p of people) {
       if (p.tag.style.display === 'none' || !p.info) continue;
       v.copy(p.pos).setY(2.5 * SCALE).project(camera);
       if (v.z > 1) { p.tag.style.visibility = 'hidden'; continue; }
+      visible.push({ x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, symbol: p.info.symbol, e: p.info.e ?? 0, big: state?.carrier === p, color: p.side === 'home' ? '#b8ff3c' : '#ffb0b8' });
       p.tag.style.visibility = 'visible';
       p.tag.style.left = `${((v.x + 1) / 2) * w}px`; p.tag.style.top = `${((1 - v.y) / 2) * h}px`;
       const onBall = state?.carrier === p;
@@ -579,18 +586,20 @@ export function createGame(container) {
       p.tag.style.zIndex = onBall ? 2 : 1;
       p.tag.style.outline = onBall ? '2px solid currentColor' : 'none';
     }
+    return visible;
   }
 
   function frame(now) {
     const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
     step(dt);
     renderer.render(scene, camera);
-    updateTags();
+    const tags = updateTags();
+    opts.afterRender?.({ canvas: renderer.domElement, tags, width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  return { overview, playChance, get busy() { return !!state && !state.done; } };
+  return { overview, playChance, canvas: renderer.domElement, overlay, get busy() { return !!state && !state.done; } };
 }
 
 function nearestOnSegment(a, b, p) {

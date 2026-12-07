@@ -1,1 +1,514 @@
-<!DOCTYPE html><title>Matchday Report</title><p>Coming soon.</p>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Matchday Report: your wallet's day, told like a football match</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
+<style>
+  :root {
+    --bg: #0a1f13; --panel: #0f2a1a; --panel2: #143522; --line: #1f4630;
+    --text: #eaf5ec; --muted: #8fb39b; --lime: #b8ff3c; --red: #ff4d5e;
+    --blue: #7fd8ff; --amber: #ffb43c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #06140c; color: var(--text); font: 15px/1.45 Inter, system-ui, sans-serif; }
+  .app { max-width: 460px; min-height: 100vh; margin: 0 auto; background: var(--bg); }
+  header { padding: 14px 16px 10px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+  header .logo { font: 800 22px 'Barlow Condensed'; letter-spacing: .5px; }
+  header .logo b { color: var(--lime); }
+  main { padding: 14px 14px 40px; }
+  h1 { font: 800 30px/1.05 'Barlow Condensed'; margin: 6px 0 8px; text-transform: uppercase; }
+  h2 { font: 700 19px 'Barlow Condensed'; letter-spacing: .4px; margin: 18px 0 8px; text-transform: uppercase; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .muted { color: var(--muted); } .small { font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  input, select { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 11px 12px; font: inherit; }
+  button { font: 600 15px Inter; border: 0; border-radius: 10px; padding: 12px 14px; cursor: pointer; background: var(--panel2); color: var(--text); }
+  button.primary { background: var(--lime); color: #0a1f13; }
+  button.ghost { background: transparent; border: 1px solid var(--line); }
+  .seg { display: flex; background: var(--panel2); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; padding: 8px; background: transparent; color: var(--muted); font-size: 14px; }
+  .seg button.on { background: var(--lime); color: #0a1f13; }
+  .demo { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+  .demo:first-child { border-top: 0; }
+  .score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; text-align: center; }
+  .score .team { font: 700 17px 'Barlow Condensed'; text-transform: uppercase; }
+  .score .num { font: 800 54px/1 'Barlow Condensed'; }
+  .pill { display: inline-block; font: 700 12px Inter; padding: 2px 8px; border-radius: 99px; }
+  .win { background: var(--lime); color: #0a1f13; } .loss { background: var(--red); color: #fff; } .draw { background: #e6e6e6; color: #111; }
+  .up { color: var(--lime); } .down { color: var(--red); }
+  .ev { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .ev:first-child { border-top: 0; }
+  .ev .min { font: 800 18px 'Barlow Condensed'; width: 40px; color: var(--muted); }
+  .ev.us .min { color: var(--lime); } .ev.them .min { color: var(--red); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--panel2); border-radius: 10px; padding: 10px; }
+  .stat b { display: block; font: 800 22px 'Barlow Condensed'; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-align: right; padding: 5px 4px; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 7px 4px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .tok { display: inline-flex; align-items: center; gap: 6px; }
+  .tok img { width: 18px; height: 18px; border-radius: 50%; }
+  .bar { height: 46px; display: flex; align-items: center; gap: 1px; }
+  .bar i { flex: 1; background: var(--lime); border-radius: 1px; }
+  .attr { text-align: center; font-size: 12px; color: var(--muted); padding: 12px 0 0; }
+  .attr a { color: var(--muted); }
+  .err { color: var(--red); }
+  .spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--lime); border-radius: 50%; animation: s 1s linear infinite; margin: 20px auto; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  /* Highlights player */
+  #clip { position: fixed; inset: 0; background: #000; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; }
+  #clip.on { display: flex; }
+  #stage { position: relative; width: min(100vw, calc(100vh * 9 / 16)); aspect-ratio: 9 / 16; max-height: calc(100vh - 70px); }
+  #game { position: absolute; inset: 0; }
+  #comp { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #game > div { display: none !important; } /* the game's HTML tags; the compositor draws them */
+  .clipbar { display: flex; gap: 8px; padding: 10px; }
+  .clipbar button { padding: 9px 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="logo">FORMATION <b>MATCHDAY REPORT</b></div></header>
+  <main id="view"></main>
+</div>
+<div id="clip">
+  <div id="stage"><div id="game"></div><canvas id="comp"></canvas></div>
+  <div class="clipbar">
+    <button class="ghost" id="clipClose">Close</button>
+    <button class="ghost" id="clipReplay" hidden>Watch again</button>
+    <button class="primary" id="clipSave" hidden>Save video</button>
+  </div>
+</div>
+
+<script type="module">
+import { ROLES } from './engine/moments.js';
+import { createGame } from './game.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const API = location.pathname.replace(/\/report\/?$/, '');
+const pct = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)}%`;
+const usd = (x) => `$${x.toLocaleString(undefined, { maximumFractionDigits: x < 100 ? 2 : 0 })}`;
+const cls = (x) => (x >= 0 ? 'up' : 'down');
+const S = { window: '1d', vs: 'market', data: null, wallet: null, name: null };
+
+async function api(path) {
+  const r = await fetch(API + path);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.message || `Request failed (${r.status})`);
+  return body;
+}
+
+// ── Words: every number comes from the report ──────────────────────────────
+const moved = (x) => (Math.abs(x) < 0.0005 ? 'held level' : x > 0 ? `rose ${pct(x).slice(1)}` : `fell ${pct(x).slice(1)}`);
+const period = () => (S.window === '1d' ? 'today' : 'this week');
+const oppName = (d) => (d.opponent.id === 'market' ? 'the market' : d.opponent.name);
+const minuteLabel = (ev) => (ev.stoppage ? "90+'" : `${ev.minute}'`);
+
+function goalTitle(ev, d) {
+  return ev.side === 'us' ? `GOAL! ${ev.symbol}` : `${d.opponent.name.toUpperCase()} SCORE`;
+}
+function goalLine(ev, d) {
+  if (ev.side === 'us') return `${ev.symbol} ${moved(ev.playerMove)} while ${oppName(d)} ${moved(ev.benchMove)}.`;
+  return `${cap(oppName(d))} ${moved(ev.benchMove)} while your ${ev.symbol} ${moved(ev.playerMove)}.`;
+}
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+function headline(d) {
+  const r = d.report, opp = oppName(d);
+  const [a, b] = r.score;
+  if (r.result === 'win') return `Your wallet beat ${opp} ${a}–${b}`;
+  if (r.result === 'loss') return `${cap(opp)} beat your wallet ${b}–${a}`;
+  return `Your wallet drew ${a}–${b} with ${opp}`;
+}
+const STABLES = new Set(['USDC', 'USDT', 'PYUSD', 'USDS', 'USDG', 'DAI', 'FDUSD', 'USDE', 'EURC', 'USD1', 'USDY']);
+/** One plain-English reason for the result, from the numbers. */
+function why(d) {
+  const r = d.report, opp = oppName(d);
+  const stable = r.players.filter((p) => STABLES.has(p.symbol.toUpperCase())).reduce((s, p) => s + p.weight, 0);
+  const top = r.players[0];
+  if (stable >= 0.5 && Math.abs(r.benchReturn) > 0.01) {
+    return `${Math.round(stable * 100)}% of your wallet is in stablecoins, which hold their value. That keeps you safe when ${opp} falls, but means you don't keep up when it rises.`;
+  }
+  if (top && top.weight >= 0.5) {
+    return `${top.symbol} is ${Math.round(top.weight * 100)}% of your wallet, so your result mostly follows it: ${top.symbol} ${moved(top.ret)} ${period()}.`;
+  }
+  const best = r.motm;
+  if (best && best.excess > 0) return `${best.symbol} did the most work: it ${moved(best.ret)}, ${pct(best.excess).slice(1)} better than ${opp}.`;
+  return `None of your tokens kept up with ${opp} ${period()}.`;
+}
+
+function summary(d) {
+  const r = d.report, opp = oppName(d);
+  return `Your tokens ${moved(r.teamReturn)} ${period()} while ${opp} ${moved(r.benchReturn)}. ` +
+    `You were ahead for ${Math.round(r.possession * 100)}% of the ${S.window === '1d' ? 'day' : 'week'}.`;
+}
+
+// ── Start ──────────────────────────────────────────────────────────────────
+async function renderStart(error) {
+  $('#view').innerHTML = `
+    <h1>Your wallet's ${S.window === '1d' ? 'day' : 'week'}, told like a match</h1>
+    <p class="muted" style="margin-top:0">Your tokens are the team. Their real price moves are replayed against an opponent you pick. Pull ahead and you score; fall behind and you concede. Then watch the highlights.</p>
+    <div class="card">
+      <div class="seg" id="win"><button data-w="1d">Today</button><button data-w="7d">This week</button></div>
+      <div style="margin:10px 0 6px" class="small muted">Play against</div>
+      <select id="vs">
+        <option value="market">The whole crypto market</option>
+        <option value="sol">Solana (SOL)</option>
+        <option value="btc">Bitcoin (BTC)</option>
+        <option value="eth">Ethereum (ETH)</option>
+      </select>
+      <div class="row" style="margin-top:12px"><input id="addr" placeholder="Solana wallet address" autocomplete="off" spellcheck="false"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="go" style="flex:1">Get my report</button>
+        <button class="ghost" id="connect" hidden>Connect wallet</button>
+      </div>
+      <p class="small muted" style="margin-bottom:0">Read-only: we look up public balances. Nothing is signed or sent.</p>
+      ${error ? `<p class="err small">${esc(error)}</p>` : ''}
+    </div>
+    <h2>Or try a sample wallet</h2>
+    <div class="card" id="demos"><div class="spin"></div></div>
+    <div class="attr">Prices and market data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> · Wallets on Solana</div>`;
+  $('#vs').value = S.vs;
+  $('#vs').onchange = () => (S.vs = $('#vs').value);
+  document.querySelectorAll('#win button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.w === S.window);
+    b.onclick = () => { S.window = b.dataset.w; renderStart(); };
+  });
+  const provider = window.phantom?.solana || window.solflare || window.solana;
+  if (provider?.connect) {
+    $('#connect').hidden = false;
+    $('#connect').onclick = async () => {
+      try { const r = await provider.connect(); load(r.publicKey.toString()); } catch (e) { renderStart(e.message); }
+    };
+  }
+  $('#go').onclick = () => { const a = $('#addr').value.trim(); if (a) load(a); };
+  try {
+    const demos = await api('/demo-managers');
+    $('#demos').innerHTML = demos.slice(0, 6).map((d, i) => `<div class="demo"><div><b>${esc(d.name)}</b><div class="small muted">${esc(d.wallet.slice(0, 4))}…${esc(d.wallet.slice(-4))}</div></div><button data-i="${i}">Report</button></div>`).join('') || '<p class="small muted">No sample wallets.</p>';
+    $('#demos').querySelectorAll('button').forEach((b) => (b.onclick = () => load(demos[b.dataset.i].wallet, demos[b.dataset.i].name)));
+  } catch (e) { $('#demos').innerHTML = `<p class="err small">${esc(e.message)}</p>`; }
+}
+
+async function load(wallet, name) {
+  S.wallet = wallet; S.name = name || `${wallet.slice(0, 4)}…${wallet.slice(-4)}`;
+  $('#view').innerHTML = '<div class="spin"></div><p class="muted" style="text-align:center">Reading the wallet and replaying the prices…</p>';
+  try {
+    S.data = await api(`/report/${encodeURIComponent(wallet)}?window=${S.window}&vs=${S.vs}`);
+    history.replaceState(null, '', `?wallet=${encodeURIComponent(wallet)}&window=${S.window}&vs=${S.vs}${name ? `&name=${encodeURIComponent(name)}` : ''}`);
+    renderReport();
+  } catch (e) { renderStart(e.message); }
+}
+
+// ── Report ─────────────────────────────────────────────────────────────────
+function renderReport() {
+  const d = S.data, r = d.report;
+  const from = new Date(d.from), to = new Date(d.to);
+  const when = S.window === '1d' ? `${to.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · last 24 hours` : `${from.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${to.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+  const maxLead = Math.max(...r.lead.map(Math.abs), 1e-9);
+  const step = Math.max(1, Math.floor(r.lead.length / 60));
+  const bars = r.lead.filter((_, i) => i % step === 0).map((x) => `<i style="height:${Math.max(2, (Math.abs(x) / maxLead) * 46)}px;background:${x >= 0 ? 'var(--lime)' : 'var(--red)'};align-self:${x >= 0 ? 'flex-end' : 'flex-start'}"></i>`).join('');
+  const img = (mint) => d.team.find((t) => t.mint === mint)?.image;
+  $('#view').innerHTML = `
+    <div class="small muted">${esc(when)} · Full time</div>
+    <h1>${esc(headline(d))}</h1>
+    <div class="card">
+      <div class="score">
+        <div class="team">${esc(S.name)}</div>
+        <div class="num">${r.score[0]}–${r.score[1]}</div>
+        <div class="team">${esc(d.opponent.name)}</div>
+      </div>
+      <div style="text-align:center;margin-top:6px"><span class="pill ${r.result}">${r.result.toUpperCase()}</span></div>
+      <p style="margin-bottom:6px">${esc(summary(d))}</p>
+      <p class="small" style="margin:0"><b>Why:</b> <span class="muted">${esc(why(d))}</span></p>
+      <button class="primary" id="watch" style="width:100%;margin-top:12px">▶ Watch the highlights</button>
+    </div>
+
+    <h2>Goals</h2>
+    <div class="card">${r.events.length ? r.events.map((ev) => `
+      <div class="ev ${ev.side}"><div class="min">${minuteLabel(ev)}</div><div><b>${esc(goalTitle(ev, d))}</b>${ev.stoppage ? ' <span class="small muted">(at the whistle)</span>' : ''}<div class="small muted">${esc(goalLine(ev, d))}</div></div></div>`).join('') : '<p class="muted" style="margin:0">A goalless game: neither side pulled clearly ahead.</p>'}
+    </div>
+
+    <h2>Who was ahead</h2>
+    <div class="card">
+      <div class="bar">${bars}</div>
+      <div class="row small muted" style="justify-content:space-between"><span>Kick-off</span><span>Lime: your wallet ahead · Red: ${esc(oppName(d))} ahead</span><span>Full time</span></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="small muted">Your tokens</span><b class="${cls(r.teamReturn)}">${pct(r.teamReturn)}</b></div>
+      <div class="stat"><span class="small muted">${esc(d.opponent.name)}</span><b class="${cls(r.benchReturn)}">${pct(r.benchReturn)}</b></div>
+      <div class="stat"><span class="small muted">Value</span><b>${usd(r.valueEnd)}</b><span class="small ${cls(r.valueEnd - r.valueStart)}">${r.valueEnd >= r.valueStart ? '+' : '−'}${usd(Math.abs(r.valueEnd - r.valueStart))}</span></div>
+      <div class="stat"><span class="small muted">Time ahead</span><b>${Math.round(r.possession * 100)}%</b></div>
+    </div>
+
+    ${r.motm ? `<h2>Player of the match</h2><div class="card"><div class="tok">${img(r.motm.mint) ? `<img src="${esc(img(r.motm.mint))}" alt="">` : ''}<b>${esc(r.motm.symbol)}</b></div>
+      <div class="muted small">${esc(r.motm.symbol)} ${moved(r.motm.ret)}, ${pct(r.motm.excess).slice(1)} ${r.motm.excess >= 0 ? 'better' : 'worse'} than ${esc(oppName(d))}${r.motm.goals ? `, and scored ${r.motm.goals}` : ''}.</div>
+      ${r.offThePace ? `<div style="margin-top:10px" class="small"><b>Off the pace:</b> <span class="muted">${esc(r.offThePace.symbol)} ${moved(r.offThePace.ret)}.</span></div>` : ''}</div>` : ''}
+
+    <h2>Team sheet</h2>
+    <div class="card" style="padding:8px 12px">
+      <table><tr><th>Token</th><th>Value</th><th>${S.window === '1d' ? '24h' : '7d'}</th><th>vs ${esc(d.opponent.name)}</th><th>⚽</th></tr>
+      ${r.players.map((p) => `<tr><td><span class="tok">${img(p.mint) ? `<img src="${esc(img(p.mint))}" alt="">` : ''}${esc(p.symbol)}</span></td><td>${usd(p.usdEnd)}</td><td class="${cls(p.ret)}">${pct(p.ret)}</td><td class="${cls(p.excess)}">${pct(p.excess)}</td><td>${p.goals || ''}</td></tr>`).join('')}
+      </table>
+      ${d.others.length ? `<p class="small muted">Also held: ${d.others.map((o) => `${esc(o.symbol)} (${usd(o.usd)}${o.reason === 'no_history' ? ', no price history' : ''})`).join(', ')}. The eleven largest holdings play.</p>` : ''}
+    </div>
+
+    ${d.leagues.length ? `<h2>Around the leagues · 24h</h2><div class="card" style="padding:8px 12px"><table>${d.leagues.map((l) => `<tr><td>${esc(l.name)}</td><td class="${cls(l.change24h / 100)}">${pct(l.change24h / 100)}</td></tr>`).join('')}</table></div>` : ''}
+
+    <div class="row" style="margin-top:6px">
+      <button class="ghost" id="again" style="flex:1">${S.window === '1d' ? 'See this week' : 'See today'}</button>
+      <button class="ghost" id="other" style="flex:1">Another wallet</button>
+    </div>
+    <p class="small muted">The replay assumes you held today's balances for the whole ${S.window === '1d' ? 'day' : 'week'}. Token prices come from their largest Solana pool. Not financial advice.</p>
+    <div class="attr">Prices and market data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> · Wallet read from Solana</div>`;
+  $('#watch').onclick = () => playClip();
+  $('#again').onclick = () => { S.window = S.window === '1d' ? '7d' : '1d'; load(S.wallet, S.name); };
+  $('#other').onclick = () => { S.data = null; history.replaceState(null, '', location.pathname); renderStart(); };
+}
+
+// ── Highlights: 3D replays composited with captions, recorded in the browser ──
+let game = null;
+const comp = $('#comp'), cx = comp.getContext('2d');
+const overlay = { bug: null, caption: null, card: null, flash: null };
+let recorder = null, chunks = [], videoUrl = null;
+
+function compose(view) {
+  const W = Math.round(view.width * 2), H = Math.round(view.height * 2);
+  if (!W || !H) return;
+  if (comp.width !== W || comp.height !== H) { comp.width = W; comp.height = H; }
+  const k = W / view.width;
+  cx.drawImage(view.canvas, 0, 0, W, H);
+  cx.save(); cx.scale(k, k);
+  const w = view.width, h = view.height;
+  // Name tags.
+  for (const t of view.tags) {
+    const fs = t.big ? 15 : 11;
+    cx.font = `700 ${fs}px "Barlow Condensed", sans-serif`;
+    const label = `${t.symbol} ${pct(t.e)}`;
+    const tw = cx.measureText(label).width + 10;
+    cx.fillStyle = 'rgba(6,20,12,.8)'; rr(t.x - tw / 2, t.y - fs - 6, tw, fs + 6, 7); cx.fill();
+    cx.fillStyle = t.color; cx.textAlign = 'center'; cx.fillText(label, t.x, t.y - 5);
+  }
+  // Score bug.
+  if (overlay.bug) {
+    const b = overlay.bug;
+    cx.fillStyle = 'rgba(6,20,12,.88)'; rr(10, 10, w - 20, 34, 8); cx.fill();
+    cx.font = '700 15px "Barlow Condensed", sans-serif'; cx.textBaseline = 'middle';
+    cx.fillStyle = '#b8ff3c'; cx.textAlign = 'left'; cx.fillText(b.home.toUpperCase(), 20, 27);
+    cx.fillStyle = '#ffb0b8'; cx.textAlign = 'right'; cx.fillText(b.away.toUpperCase(), w - 20, 27);
+    cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.font = '800 20px "Barlow Condensed", sans-serif'; cx.fillText(`${b.score[0]} – ${b.score[1]}`, w / 2, 27);
+    cx.font = '600 11px Inter, sans-serif'; cx.fillStyle = '#b8ff3c'; cx.fillText(b.clock, w / 2, 54);
+    cx.textBaseline = 'alphabetic';
+  }
+  // Caption strip.
+  if (overlay.caption) {
+    const c = overlay.caption;
+    cx.font = '500 13px Inter, sans-serif';
+    const lines = wrap(c.line, w - 44);
+    const boxH = 34 + lines.length * 17;
+    cx.fillStyle = 'rgba(6,20,12,.9)'; rr(12, h - boxH - 40, w - 24, boxH, 10); cx.fill();
+    cx.fillStyle = c.color; cx.textAlign = 'left'; cx.font = '800 20px "Barlow Condensed", sans-serif';
+    cx.fillText(c.title, 24, h - boxH - 40 + 24);
+    cx.fillStyle = '#eaf5ec'; cx.font = '500 13px Inter, sans-serif';
+    lines.forEach((l, i) => cx.fillText(l, 24, h - boxH - 40 + 44 + i * 17));
+  }
+  // Big flash word.
+  if (overlay.flash) {
+    cx.textAlign = 'center'; cx.font = '800 54px "Barlow Condensed", sans-serif';
+    cx.lineWidth = 6; cx.strokeStyle = 'rgba(0,0,0,.6)'; cx.strokeText(overlay.flash.text, w / 2, h * 0.38);
+    cx.fillStyle = overlay.flash.color; cx.fillText(overlay.flash.text, w / 2, h * 0.38);
+  }
+  // Full-screen cards (intro, full time, round-up).
+  if (overlay.card) drawCard(overlay.card, w, h);
+  // Credit, always on screen.
+  cx.font = '600 10px Inter, sans-serif'; cx.textAlign = 'center'; cx.fillStyle = 'rgba(255,255,255,.75)';
+  cx.fillText('Data by CoinGecko API · Formation Matchday', w / 2, h - 14);
+  cx.restore();
+}
+
+function rr(x, y, w, h, r) { cx.beginPath(); cx.roundRect(x, y, w, h, r); }
+function wrap(text, max) {
+  const words = text.split(' '), out = [];
+  let line = '';
+  for (const word of words) { const t = line ? `${line} ${word}` : word; if (cx.measureText(t).width > max && line) { out.push(line); line = word; } else line = t; }
+  if (line) out.push(line);
+  return out;
+}
+
+function drawCard(card, w, h) {
+  cx.fillStyle = 'rgba(6,20,12,.9)'; cx.fillRect(0, 0, w, h);
+  cx.textAlign = 'center';
+  let y = h * 0.2;
+  for (const row of card.rows) {
+    cx.font = row.font; cx.fillStyle = row.color || '#eaf5ec';
+    for (const l of wrap(row.text, w - 50)) { cx.fillText(l, w / 2, y); y += row.gap ?? 26; }
+    y += row.after ?? 6;
+  }
+}
+
+/** Players for the 3D view: the wallet's XI, filled with "—" if fewer than eleven. */
+function homeInfo(d) {
+  const ps = d.report.players;
+  return ROLES.map((role, i) => {
+    const p = ps[i];
+    return p ? { symbol: p.symbol, e: p.excess, sho: 70, pac: 60, def: 60, captain: i === 0, role, keeper: 0.5 }
+      : { symbol: '—', e: 0, sho: 50, pac: 50, def: 50, captain: false, role, keeper: 0.5 };
+  });
+}
+/** The XI with [symbol] moved up front (slot 9), so the figure that scores wears its name. */
+function withScorer(home, symbol) {
+  const i = home.findIndex((p) => p.symbol === symbol);
+  if (i < 0 || i === 9) return home;
+  const out = home.map((p) => ({ ...p }));
+  [out[i], out[9]] = [{ ...out[9], role: out[i].role }, { ...out[i], role: 'FWD' }];
+  return out;
+}
+function awayInfo(d) {
+  const tag = { market: 'MKT', sol: 'SOL', btc: 'BTC', eth: 'ETH' }[d.opponent.id];
+  return ROLES.map((role) => ({ symbol: tag, e: d.report.benchReturn, sho: 60, pac: 60, def: 60, captain: false, role, keeper: 0.5 }));
+}
+
+function startRecording() {
+  chunks = []; if (videoUrl) URL.revokeObjectURL(videoUrl); videoUrl = null;
+  if (!window.MediaRecorder || !comp.captureStream) return;
+  const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+  try {
+    recorder = new MediaRecorder(comp.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 4_000_000 } : undefined);
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.start(500);
+  } catch { recorder = null; }
+}
+function stopRecording() {
+  return new Promise((resolve) => {
+    if (!recorder || recorder.state === 'inactive') return resolve(null);
+    recorder.onstop = () => { const blob = new Blob(chunks, { type: recorder.mimeType }); videoUrl = URL.createObjectURL(blob); resolve(blob); };
+    recorder.stop();
+  });
+}
+
+let lastBlob = null;
+async function playClip() {
+  const d = S.data, r = d.report;
+  $('#clip').classList.add('on'); $('#clipSave').hidden = true; $('#clipReplay').hidden = true;
+  game ??= createGame($('#game'), { afterRender: compose });
+  const home = homeInfo(d), away = awayInfo(d);
+  const opp = d.opponent.name;
+  const when = S.window === '1d' ? 'TODAY' : 'THIS WEEK';
+  game.overview(home, away);
+  overlay.bug = null; overlay.caption = null; overlay.flash = null;
+  await sleep(300);
+  startRecording();
+  overlay.card = { rows: [
+    { text: 'MATCHDAY REPORT', font: '800 22px "Barlow Condensed", sans-serif', color: '#b8ff3c' },
+    { text: when, font: '600 13px Inter, sans-serif', color: '#8fb39b', after: 30 },
+    { text: S.name.toUpperCase(), font: '800 40px "Barlow Condensed", sans-serif', gap: 40 },
+    { text: 'v', font: '700 22px "Barlow Condensed", sans-serif', color: '#8fb39b', gap: 34 },
+    { text: opp.toUpperCase(), font: '800 40px "Barlow Condensed", sans-serif', gap: 44, after: 30 },
+    { text: `${r.players.length} of your tokens take on ${oppName(d)}.`, font: '500 14px Inter, sans-serif', color: '#eaf5ec', gap: 20 },
+  ] };
+  await sleep(2600);
+  overlay.card = null;
+  const score = [0, 0];
+  overlay.bug = { home: S.name, away: opp, score, clock: "KICK-OFF" };
+  await sleep(1400);
+  const events = r.events.slice(0, 7);
+  if (!events.length) {
+    overlay.caption = { title: 'NO GOALS', line: `Neither side pulled clearly ahead ${period()}.`, color: '#eaf5ec' };
+    await sleep(2600);
+  }
+  for (const ev of events) {
+    overlay.bug.clock = minuteLabel(ev);
+    const ours = ev.side === 'us';
+    overlay.caption = { title: `${minuteLabel(ev)} ${ours ? `${ev.symbol} ON THE ATTACK` : `${opp.toUpperCase()} ATTACK`}`, line: ours ? `${ev.symbol} ${moved(ev.playerMove)} while ${oppName(d)} ${moved(ev.benchMove)}.` : `${cap(oppName(d))} ${moved(ev.benchMove)}; your ${ev.symbol} ${moved(ev.playerMove)}.`, color: ours ? '#b8ff3c' : '#ff6b78' };
+    const done = game.playChance({
+      attack: ours ? 'home' : 'away', attackers: ours ? withScorer(home, ev.symbol) : away, defenders: ours ? away : home,
+      startSlot: 6, shooterSlot: 9,
+      distance: 0.35, press: { count: 1, speed: 3 }, keeper: 0.5, interactive: false, scores: true, minute: ev.minute + (ours ? 0 : 50),
+    });
+    // The goal lands as the ball hits the net; the board shows on the celebration.
+    await waitForGoal();
+    score[ours ? 0 : 1]++;
+    overlay.bug.score = score;
+    overlay.flash = { text: ours ? 'GOAL!' : `${opp.toUpperCase()} SCORE`, color: ours ? '#b8ff3c' : '#ff6b78' };
+    overlay.caption = { title: `${minuteLabel(ev)} ${goalTitle(ev, d)}`, line: goalLine(ev, d), color: ours ? '#b8ff3c' : '#ff6b78' };
+    await sleep(1100); overlay.flash = null;
+    await done;
+    await sleep(400);
+  }
+  if (r.events.length > events.length) {
+    overlay.caption = { title: `+${r.events.length - events.length} MORE GOALS`, line: 'A busy one. The full list is in your report.', color: '#eaf5ec' };
+    overlay.bug.score = [...r.score];
+    await sleep(2200);
+  }
+  overlay.bug.clock = 'FULL TIME'; overlay.caption = null;
+  game.overview(home, away);
+  await sleep(600);
+  const resultWord = r.result === 'win' ? 'WIN' : r.result === 'loss' ? 'LOSS' : 'DRAW';
+  overlay.card = { rows: [
+    { text: 'FULL TIME', font: '700 16px Inter, sans-serif', color: '#8fb39b', after: 12 },
+    { text: `${r.score[0]} – ${r.score[1]}`, font: '800 64px "Barlow Condensed", sans-serif', gap: 60 },
+    { text: resultWord, font: '800 30px "Barlow Condensed", sans-serif', color: r.result === 'win' ? '#b8ff3c' : r.result === 'loss' ? '#ff6b78' : '#eaf5ec', after: 22 },
+    { text: summary(d), font: '500 15px Inter, sans-serif', gap: 21, after: 12 },
+    { text: why(d), font: '500 13px Inter, sans-serif', color: '#8fb39b', gap: 18, after: 20 },
+    ...(r.motm ? [{ text: 'PLAYER OF THE MATCH', font: '700 13px Inter, sans-serif', color: '#8fb39b', gap: 22 },
+      { text: `${r.motm.symbol} ${pct(r.motm.ret)}`, font: '800 32px "Barlow Condensed", sans-serif', color: '#b8ff3c', gap: 34 }] : []),
+  ] };
+  await sleep(4200);
+  if (d.leagues.length) {
+    overlay.card = { rows: [
+      { text: 'AROUND THE LEAGUES · 24H', font: '800 24px "Barlow Condensed", sans-serif', color: '#b8ff3c', after: 16 },
+      ...d.leagues.slice(0, 6).map((l) => ({ text: `${l.name}  ${pct(l.change24h / 100)}`, font: '600 16px Inter, sans-serif', color: l.change24h >= 0 ? '#eaf5ec' : '#ff9aa4', gap: 30 })),
+    ] };
+    await sleep(3200);
+  }
+  overlay.card = { rows: [
+    { text: 'GET YOUR MATCHDAY REPORT', font: '800 26px "Barlow Condensed", sans-serif', color: '#b8ff3c', after: 10 },
+    { text: 'Formation Matchday · your wallet, told like a match', font: '500 14px Inter, sans-serif' },
+  ] };
+  await sleep(1800);
+  lastBlob = await stopRecording();
+  $('#clipReplay').hidden = false;
+  $('#clipSave').hidden = !lastBlob;
+}
+
+/** Resolves when the 3D view reports a goal (the ball crossed the line). */
+function waitForGoal() {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const check = () => {
+      // The game sets a celebrating scorer on a goal; poll its state cheaply.
+      if (game.busy === false || performance.now() - t0 > 9000) return resolve();
+      requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+}
+
+$('#clipClose').onclick = () => { $('#clip').classList.remove('on'); stopRecording(); };
+$('#clipReplay').onclick = () => playClip();
+$('#clipSave').onclick = async () => {
+  if (!lastBlob) return;
+  const ext = lastBlob.type.includes('mp4') ? 'mp4' : 'webm';
+  const file = new File([lastBlob], `matchday-report.${ext}`, { type: lastBlob.type });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'My Matchday Report' }); return; } catch { /* fall back to download */ }
+  }
+  const a = document.createElement('a'); a.href = videoUrl; a.download = file.name; a.click();
+};
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+const q = new URLSearchParams(location.search);
+if (q.get('window') === '7d') S.window = '7d';
+if (['market', 'sol', 'btc', 'eth'].includes(q.get('vs'))) S.vs = q.get('vs');
+if (q.get('wallet')) load(q.get('wallet'), q.get('name') || undefined); else renderStart();
+</script>
+</body>
+</html>
