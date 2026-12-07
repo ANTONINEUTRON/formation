@@ -17,7 +17,6 @@ export type CoinGeckoApi = Pick<
   | 'marketChart'
   | 'tokenPools'
   | 'tokenPrices'
-  | 'tokenQuotes'
   | 'simplePrices'
   | 'poolMinuteCandles'
   | 'poolCandles'

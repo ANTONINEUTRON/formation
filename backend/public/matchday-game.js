@@ -3,13 +3,10 @@
  *
  * All 22 players are on the pitch. A chance is a live attacking move toward
  * the goal at z = 0: the player on the ball runs at goal, defenders press and
- * mark, and the Manager swipes toward a teammate to pass or toward goal to
- * shoot. The other side's chances play out by themselves.
- *
- * The engine (engine/moments.js) decides the numbers: how good each player's
- * chance is (their move over the market and SHO), how fast the keeper and the
- * press are. This file only turns them into a match you can see and play.
- *
+ * mark. The Matchday Report replays each goal of a wallet's day this way, with
+ * the result and scorer decided by the report (engine/report.ts); this file
+ * only turns them into a match you can see.
+
  * World units are metres: x across the pitch (−34..34), z from the attacked
  * goal line (0) to the far one (105), y up.
  */

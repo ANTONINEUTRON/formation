@@ -13,6 +13,7 @@ import 'package:formation/core/widgets/loading_indicator.dart';
 import 'package:formation/core/widgets/stat_pill.dart';
 import 'package:formation/features/shared/ui/widgets/lineup_view.dart';
 import 'package:formation/features/managers/ui/widgets/adopt_wallet_sheet.dart';
+import 'package:formation/features/matchday_report/matchday_report_card.dart';
 import 'package:formation/features/shared/data/formation_repository.dart';
 import 'package:formation/features/shared/domain/models.dart';
 
@@ -210,6 +211,16 @@ class _ManagerProfilePageState extends State<ManagerProfilePage> {
                       ],
                       const _SectionLabel('Wallet'),
                       const SizedBox(height: 8),
+                      if (MatchdayReport.isEnabled) ...[
+                        MatchdayReportCard(
+                          wallet: manager.walletAddress,
+                          name: manager.username,
+                          subtitle: manager.isCurrentUser
+                              ? 'Your wallet’s day, told as a football match'
+                              : '${manager.username}’s wallet day, told as a football match',
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       if (manager.holdings.isEmpty)
                         const EmptyState(
                           icon: Icons.account_balance_wallet_outlined,

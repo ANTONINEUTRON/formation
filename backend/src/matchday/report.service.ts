@@ -3,6 +3,8 @@ import { PublicKey } from '@solana/web3.js';
 import { ChainService } from '../core/chain.service.js';
 import { CONFIG } from '../core/config.js';
 import type { AppConfig } from '../core/config.js';
+import { DB } from '../core/db.js';
+import type { Db } from '../core/db.js';
 import { COINGECKO } from './coingecko/coingecko.provider.js';
 import type { CoinGeckoApi } from './coingecko/coingecko.provider.js';
 import type { OnchainToken } from './coingecko/client.js';
@@ -59,9 +61,23 @@ export class MatchdayReportService {
 
   constructor(
     @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(DB) private readonly db: Db,
     @Inject(COINGECKO) private readonly coingecko: CoinGeckoApi,
     private readonly chain: ChainService,
   ) {}
+
+  /** Formation's seed managers: sample wallets for the report page. */
+  async demoManagers(): Promise<{ name: string; wallet: string }[]> {
+    const rows = await this.db
+      .selectFrom('users')
+      .select(['username', 'wallet_address'])
+      .where('is_seed', '=', true)
+      .where('suspended_at', 'is', null)
+      .orderBy('username')
+      .limit(40)
+      .execute();
+    return rows.map((r) => ({ name: r.username, wallet: r.wallet_address }));
+  }
 
   /** Priced holdings worth at least the minimum, largest first. SOL counts as wSOL. */
   async holdings(wallet: string): Promise<{ token: OnchainToken; usd: number }[]> {

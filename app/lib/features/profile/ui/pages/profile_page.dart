@@ -7,6 +7,7 @@ import 'package:formation/core/route/app_route.dart';
 import 'package:formation/core/theme/theme.dart';
 import 'package:formation/core/widgets/loading_indicator.dart';
 import 'package:formation/features/feedback/ui/feedback_sheet.dart';
+import 'package:formation/features/matchday_report/matchday_report_card.dart';
 import 'package:formation/features/notifications/ui/widgets/push_settings_sheet.dart';
 import 'package:formation/features/profile/ui/cubits/profile_cubit.dart';
 import 'package:formation/features/profile/ui/cubits/profile_state.dart';
@@ -99,12 +100,23 @@ class ProfilePage extends StatelessWidget {
             BlocBuilder<WalletCubit, WalletState>(
               builder: (context, walletState) {
                 if (walletState.isConnected) {
-                  return ConnectedWalletView(
+                  final wallet = ConnectedWalletView(
                     walletAddress: walletState.walletAddress!,
                     formattedAddress: context.read<WalletCubit>().formattedAddress,
                     isLoading: walletState.isLoading,
                     onDisconnect: () => context.read<WalletCubit>().disconnectWallet(),
                     onRefresh: () => context.read<WalletCubit>().fetchBalances(),
+                  );
+                  if (!MatchdayReport.isEnabled) return wallet;
+                  return Column(
+                    children: [
+                      wallet,
+                      const SizedBox(height: 12),
+                      MatchdayReportCard(
+                        wallet: walletState.walletAddress,
+                        name: context.read<ProfileCubit>().state.profile?.username,
+                      ),
+                    ],
                   );
                 }
                 return ConnectWalletView(

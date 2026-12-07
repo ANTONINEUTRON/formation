@@ -3,26 +3,12 @@ import { BadRequestException, Controller, Get, Header, Inject, NotFoundException
 import { PublicKey } from '@solana/web3.js';
 import { CONFIG } from '../core/config.js';
 import type { AppConfig } from '../core/config.js';
-import { MatchdayPlayService } from './play.service.js';
 import { MatchdayReportService, OPPONENTS, type Opponent, type ReportWindow } from './report.service.js';
 
-const PAGE = new URL('../../public/matchday-play.html', import.meta.url);
 const REPORT_PAGE = new URL('../../public/matchday-report.html', import.meta.url);
 const GAME = new URL('../../public/matchday-game.js', import.meta.url);
-/** three.js r170 (MIT), served by us so the game never waits on a CDN. */
+/** three.js r170 (MIT), served by us so the clip never waits on a CDN. */
 const THREE_JS = new URL('../../public/vendor/three.module.min.js', import.meta.url);
-
-/**
- * The browser-safe engine modules the page imports, by URL path under
- * /matchday. They only import each other (server imports are type-only).
- */
-const MODULES: Record<string, URL> = {
-  'config.js': new URL('./config.js', import.meta.url),
-  'engine/moments.js': new URL('./engine/moments.js', import.meta.url),
-  'engine/match.js': new URL('./engine/match.js', import.meta.url),
-  'engine/market.js': new URL('./engine/market.js', import.meta.url),
-  'engine/stats.js': new URL('./engine/stats.js', import.meta.url),
-};
 
 function checkWallet(wallet: string): string {
   try {
@@ -33,14 +19,13 @@ function checkWallet(wallet: string): string {
 }
 
 /**
- * The play-when-you-want prototype. Test instance only: every route is a 404
- * unless MATCHDAY_ENABLED is set.
+ * The Matchday Report: the page, its 3D clip module and the report API. Test
+ * instance only: every route is a 404 unless MATCHDAY_ENABLED is set.
  */
 @Controller('matchday')
-export class MatchdayPlayController {
+export class MatchdayReportController {
   constructor(
     @Inject(CONFIG) private readonly config: AppConfig,
-    private readonly play: MatchdayPlayService,
     private readonly reports: MatchdayReportService,
   ) {}
 
@@ -48,12 +33,12 @@ export class MatchdayPlayController {
     if (!this.config.matchdayEnabled) throw new NotFoundException();
   }
 
-  @Get('play')
+  @Get('report')
   @Header('content-type', 'text/html; charset=utf-8')
   @Header('cache-control', 'no-cache')
-  async page(): Promise<string> {
+  async reportPage(): Promise<string> {
     this.gate();
-    return readFile(PAGE, 'utf8');
+    return readFile(REPORT_PAGE, 'utf8');
   }
 
   @Get('game.js')
@@ -72,40 +57,11 @@ export class MatchdayPlayController {
     return readFile(THREE_JS, 'utf8');
   }
 
-  @Get('config.js')
-  @Header('content-type', 'text/javascript; charset=utf-8')
-  async config_() {
-    this.gate();
-    return readFile(MODULES['config.js'], 'utf8');
-  }
-
-  @Get('engine/:file')
-  @Header('content-type', 'text/javascript; charset=utf-8')
-  async engine(@Param('file') file: string) {
-    this.gate();
-    const url = MODULES[`engine/${file}`];
-    if (!url) throw new NotFoundException();
-    return readFile(url, 'utf8');
-  }
-
-  @Get('pool')
-  async pool() {
-    this.gate();
-    return this.play.getPool();
-  }
-
+  /** Sample wallets for the page: Formation's seed managers. */
   @Get('demo-managers')
   async demoManagers() {
     this.gate();
-    return this.play.demoManagers();
-  }
-
-  @Get('report')
-  @Header('content-type', 'text/html; charset=utf-8')
-  @Header('cache-control', 'no-cache')
-  async reportPage(): Promise<string> {
-    this.gate();
-    return readFile(REPORT_PAGE, 'utf8');
+    return this.reports.demoManagers();
   }
 
   /** A wallet's Matchday Report: ?window=1d|7d&vs=market|sol|btc|eth. */
@@ -123,12 +79,5 @@ export class MatchdayPlayController {
       }
       throw e;
     }
-  }
-
-  @Get('league/:wallet')
-  async league(@Param('wallet') wallet: string, @Query('name') name?: string) {
-    this.gate();
-    const address = checkWallet(wallet);
-    return this.play.league(address, (name ?? '').trim().slice(0, 24) || `${address.slice(0, 4)}…${address.slice(-4)}`);
   }
 }
